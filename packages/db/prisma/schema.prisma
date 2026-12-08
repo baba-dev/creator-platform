@@ -375,6 +375,7 @@ model Organization {
   wallet                 Wallet?
   memberships            Membership[]
   payments               ManualPayment[]
+  onlinePayments OnlinePayment[]
   projects               Project[]
   generationJobs         GenerationJob[]
   providerToolExecutions ProviderToolExecution[]
@@ -1651,4 +1652,51 @@ model LearnAttribution {
   expiresAt   DateTime
   convertedAt DateTime?
   @@index([convertedAt, expiresAt])
+}
+
+enum OnlinePaymentStatus {
+  CREATING
+  PENDING
+  UNKNOWN
+  PAID
+  TEST_PAID
+  REVIEW
+}
+
+model OnlinePayment {
+  id                    String              @id @default(cuid())
+  organizationId        String
+  createdById           String
+  idempotencyKey        String
+  mode                  String
+  amountBaisa           BigInt
+  currency              String              @default("OMR")
+  creditsGranted        BigInt              @default(0)
+  integrationIds        Json
+  status                OnlinePaymentStatus @default(CREATING)
+  providerOrderId       String?             @unique
+  providerIntentionId   String?             @unique
+  providerTransactionId String?             @unique
+  ledgerEntryId         String?             @unique
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  paidAt                DateTime?
+  organization          Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  events                OnlinePaymentEvent[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt])
+  @@index([status, updatedAt])
+}
+
+model OnlinePaymentEvent {
+  id            String        @id @default(cuid())
+  paymentId     String
+  signature     String        @unique @db.VarChar(128)
+  transactionId String
+  outcome       String
+  createdAt     DateTime      @default(now())
+  payment       OnlinePayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, createdAt])
 }

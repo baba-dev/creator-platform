@@ -1,0 +1,60 @@
+# Paymob Oman gateway (PAY-0–PAY-3)
+
+This is a dormant gateway foundation, not a merchant activation. Manual
+cash/cheque payments and existing wallet entries are unchanged. The initial
+server-side recharge choices are OMR 5, 10, 25 and 50 (subject to product
+review). No subscription charges or refunds are initiated by this PR.
+
+## Configuration
+
+Use the Oman dashboard at https://om.dashboard.paymob.com/ and the regional API
+origin https://oman.paymob.com. Configure the test secret/public keys, HMAC
+secret and one or both numeric integration IDs via the server environment. Use
+HTTPS APP_URL. Do not place secrets in GitHub, browser bundles or logs. Set
+PAYMOB_ENABLED=true and PAYMOB_MODE=test only on a test installation. Test
+payments are recorded as TEST_PAID and grant zero spendable credits.
+
+Live requires APP_ENV=production, PAYMOB_MODE=live, live keys/IDs,
+PAYMOB_LIVE_ENABLED=true, and PAYMOB_OMR_BAISA_CONFIRMED=true. Leave live
+disabled until a merchant test confirms OMR minor-unit scaling and all release
+gates pass. Do not switch mode with outstanding payments. The same host is used
+for test and live; keys and integration IDs select the mode.
+
+## API
+
+POST /api/organizations/:organizationId/payments/paymob requires a verified
+session, trusted origin and current organization ownership. Supply packageId
+("5", "10", "25", "50"), a UUID idempotencyKey, and billing details (first_name,
+last_name, phone_number in E.164, country as ISO alpha-3, city, state, street,
+building, apartment, floor). Email is sourced from the session. The response
+contains a hosted checkout URL only on successful initial creation. An existing
+or unknown checkout is not automatically resubmitted. No card fields are
+collected.
+
+POST /api/webhooks/paymob?hmac=... accepts signed TRANSACTION events, matches
+the persisted provider order ID, amount, currency, integration and mode, and
+settles within the same transaction as the immutable ledger entry and audit.
+Pending/failed events are retained without granting credit; late success can
+settle once. Refund/void/auth-only, inconsistent or additional paid transactions
+enter REVIEW; no automatic reversal is performed. The browser return only
+redirects to /app and does not settle anything.
+
+## Acceptance and operations
+
+- Merchant sandbox: real card and OmanNet callbacks, verify exact amount units
+  and signature fields, test declined/pending/success and repeated delivery.
+- Confirm only the intended mode's keys and integrations are configured.
+- Ensure Cloudflare and the reverse proxy accept callback POSTs without a
+  browser challenge and redact query strings (including HMAC) and checkout URLs.
+- Inspect UNKNOWN, stale CREATING, REVIEW and unmatched callbacks before any new
+  charge. Use the Paymob dashboard for manual investigation; do not resubmit an
+  ambiguous intention.
+- Run formatting, lint, typecheck, tests, migration acceptance and build.
+- PAY-4–PAY-6 must deliver customer/admin UI, reconciliation and approved
+  refund/dispute workflows before production enablement. No live acceptance is
+  claimed without actual credentials and end-to-end tests.
+
+References:
+https://developers.paymob.com/paymob-docs/intention-apis/create-intention
+https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/transaction-callbacks
+https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac

@@ -31,17 +31,29 @@ export async function POST(
     return NextResponse.json({ error: "Origin not allowed." }, { status: 403 });
   const session = await getRequestSession(request.headers);
   if (!session)
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401 },
+    );
   const { organizationId } = await params;
   if (!cuidSchema.safeParse(organizationId).success)
-    return NextResponse.json({ error: "Organization not found." }, { status: 404 });
+    return NextResponse.json(
+      { error: "Organization not found." },
+      { status: 404 },
+    );
   const input = inputSchema.safeParse(await request.json().catch(() => null));
   if (!input.success)
-    return NextResponse.json({ error: "Invalid checkout details." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid checkout details." },
+      { status: 400 },
+    );
   try {
     const config = readPaymobConfig();
     if (!config)
-      return NextResponse.json({ error: "Online payments unavailable." }, { status: 503 });
+      return NextResponse.json(
+        { error: "Online payments unavailable." },
+        { status: 503 },
+      );
     const result = await startOnlinePayment(config, {
       organizationId,
       userId: session.user.id,
@@ -50,14 +62,28 @@ export async function POST(
       billing: { ...input.data.billing, email: session.user.email },
     });
     if (result.kind === "forbidden")
-      return NextResponse.json({ error: "Organization not found." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Organization not found." },
+        { status: 404 },
+      );
     if (result.kind === "conflict")
-      return NextResponse.json({ error: "Checkout key conflict." }, { status: 409 });
+      return NextResponse.json(
+        { error: "Checkout key conflict." },
+        { status: 409 },
+      );
     return NextResponse.json(result, {
-      status: result.kind === "unknown" ? 202 : result.kind === "checkout" ? 201 : 200,
+      status:
+        result.kind === "unknown"
+          ? 202
+          : result.kind === "checkout"
+            ? 201
+            : 200,
       headers: { "Cache-Control": "no-store" },
     });
   } catch {
-    return NextResponse.json({ error: "Checkout unavailable." }, { status: 503 });
+    return NextResponse.json(
+      { error: "Checkout unavailable." },
+      { status: 503 },
+    );
   }
 }

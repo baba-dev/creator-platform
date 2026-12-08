@@ -76,9 +76,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 function positiveId(value: unknown): string | null {
-  return typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value > 0
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
     ? String(value)
     : null;
 }
@@ -162,7 +160,8 @@ export function verifyPaymobTransaction(
     !order ||
     !source ||
     !/^[a-fA-F0-9]{128}$/.test(signature)
-  ) return null;
+  )
+    return null;
   const orderId = positiveId(order.id);
   const transactionId = positiveId(obj.id);
   const integrationId = positiveId(obj.integration_id);
@@ -180,28 +179,50 @@ export function verifyPaymobTransaction(
     "success",
   ];
   if (
-    !orderId || !transactionId || !integrationId || !amount ||
+    !orderId ||
+    !transactionId ||
+    !integrationId ||
+    !amount ||
     typeof obj.created_at !== "string" ||
     typeof obj.currency !== "string" ||
     flags.some((key) => typeof obj[key] !== "boolean") ||
     [source.pan, source.sub_type, source.type].some(
       (value) => typeof value !== "string" && value !== null,
     )
-  ) return null;
+  )
+    return null;
   const fields = [
-    obj.amount_cents, obj.created_at, obj.currency, obj.error_occured,
-    obj.has_parent_transaction, obj.id, obj.integration_id, obj.is_3d_secure,
-    obj.is_auth, obj.is_capture, obj.is_refunded, obj.is_standalone_payment,
-    obj.is_voided, order.id, obj.pending, source.pan, source.sub_type,
-    source.type, obj.success,
+    obj.amount_cents,
+    obj.created_at,
+    obj.currency,
+    obj.error_occured,
+    obj.has_parent_transaction,
+    obj.id,
+    obj.integration_id,
+    obj.is_3d_secure,
+    obj.is_auth,
+    obj.is_capture,
+    obj.is_refunded,
+    obj.is_standalone_payment,
+    obj.is_voided,
+    order.id,
+    obj.pending,
+    source.pan,
+    source.sub_type,
+    source.type,
+    obj.success,
   ];
   const expected = createHmac("sha512", secret)
     .update(fields.map(String).join(""))
     .digest();
   if (!timingSafeEqual(expected, Buffer.from(signature, "hex"))) return null;
   const review =
-    obj.has_parent_transaction || obj.is_refunded || obj.is_voided ||
-    obj.is_auth || obj.is_capture || !obj.is_standalone_payment;
+    obj.has_parent_transaction ||
+    obj.is_refunded ||
+    obj.is_voided ||
+    obj.is_auth ||
+    obj.is_capture ||
+    !obj.is_standalone_payment;
   const outcome = review
     ? "REVIEW"
     : obj.pending

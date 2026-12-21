@@ -1660,6 +1660,9 @@ enum OnlinePaymentStatus {
   UNKNOWN
   PAID
   TEST_PAID
+  PROCESSING
+  EXPIRED
+  FAILED
   REVIEW
 }
 
@@ -1673,6 +1676,9 @@ model OnlinePayment {
   currency              String              @default("OMR")
   creditsGranted        BigInt              @default(0)
   integrationIds        Json
+  omanNetId             String?
+  method                String?
+  expiresAt             DateTime?
   status                OnlinePaymentStatus @default(CREATING)
   providerOrderId       String?             @unique
   providerIntentionId   String?             @unique
@@ -1699,4 +1705,19 @@ model OnlinePaymentEvent {
   payment       OnlinePayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
   @@index([paymentId, createdAt])
+}
+
+// Only authenticated, normalized callback fields. No card, billing or HMAC data.
+model PaymobInbox {
+  fingerprint String @id @db.Char(64)
+  mode String
+  orderId String
+  transactionId String
+  amountBaisa BigInt
+  currency String
+  integrationId String
+  outcome String
+  createdAt DateTime @default(now())
+
+  @@index([mode, orderId])
 }

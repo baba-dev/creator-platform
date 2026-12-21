@@ -58,9 +58,8 @@ function fixture(mode: "test" | "live" = "live") {
       }),
     },
     onlinePaymentEvent: {
-      findUnique: vi.fn(
-        async ({ where }: { where: { signature: string } }) =>
-          signatures.has(where.signature) ? { id: "event-1" } : null,
+      findUnique: vi.fn(async ({ where }: { where: { signature: string } }) =>
+        signatures.has(where.signature) ? { id: "event-1" } : null,
       ),
       create: vi.fn(async ({ data }: { data: { signature: string } }) => {
         signatures.add(data.signature);
@@ -121,9 +120,9 @@ describe("online payment settlement", () => {
 
   it("never creates a wallet or grant for a test payment", async () => {
     const { payment, tx } = fixture("test");
-    expect(
-      await settleOnlinePayment({ ...config, mode: "test" }, paid),
-    ).toBe("settled");
+    expect(await settleOnlinePayment({ ...config, mode: "test" }, paid)).toBe(
+      "settled",
+    );
     expect(payment.status).toBe("TEST_PAID");
     expect(payment.creditsGranted).toBe(0n);
     expect(tx.wallet.upsert).not.toHaveBeenCalled();
@@ -171,3 +170,15 @@ describe("online payment settlement", () => {
     expect(grant).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(["EXPIRED", "FAILED"])(
+  "accepts a late confirmed charge after %s only once",
+  async (status) => {
+    const { payment } = fixture();
+    payment.status = status;
+    grant.mockResolvedValue({ id: "ledger-late" });
+    expect(await settleOnlinePayment(config, paid)).toBe("settled");
+    expect(await settleOnlinePayment(config, paid)).toBe("duplicate");
+    expect(payment.status).toBe("PAID");
+  },
+);

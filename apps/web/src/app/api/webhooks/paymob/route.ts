@@ -1,6 +1,6 @@
 import {
   readPaymobConfig,
-  settleOnlinePayment,
+  receivePaymobEvent,
   verifyPaymobTransaction,
 } from "@aiwa/payments";
 import { NextResponse } from "next/server";
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
     const event = verifyPaymobTransaction(data, signature, config.hmacSecret);
     if (!event)
       return NextResponse.json({ error: "Invalid callback." }, { status: 401 });
-    const result = await settleOnlinePayment(config, event);
+    const result = await receivePaymobEvent(config, event);
     // Do not acknowledge a payment we cannot correlate; reconciliation is
     // required if the provider never retries delivery.
     if (result === "unmatched")

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { CreatorsContact } from "@/components/learn/creators-contact";
 import type { Route } from "next";
 import { usePathname } from "next/navigation";
 export function LearnHelp() {
@@ -16,7 +17,8 @@ export function LearnHelp() {
             ? "workspaces"
             : "getting-started";
   return (
-    <div className="px-5 py-4 text-right">
+    <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-1 px-5 py-4">
+      <CreatorsContact />
       <Link
         href={`/learn/topics/${topic}` as Route}
         className="inline-flex min-h-10 items-center text-sm font-semibold text-primary"

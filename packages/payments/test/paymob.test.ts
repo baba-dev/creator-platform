@@ -129,3 +129,15 @@ describe("Paymob Oman", () => {
     });
   });
 });
+
+it("pauses new purchases while retaining verification credentials", () => {
+  const paused = readPaymobConfig({ ...env, PAYMOB_CHECKOUT_PAUSED: "true" })!;
+  expect(paused.checkoutPaused).toBe(true);
+  expect(
+    verifyPaymobTransaction(
+      { type: "TRANSACTION", obj },
+      signature,
+      paused.hmacSecret,
+    )?.outcome,
+  ).toBe("PAID");
+});

@@ -1,3 +1,4 @@
+import { CreatorsContact } from "@/components/learn/creators-contact";
 import { Button } from "@aiwa/ui/button";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -605,6 +606,7 @@ export default function HomePage() {
               Aiwa Creators · AI-assisted creative production for image, video,
               voice, storytelling, assets, and team workflows.
             </p>
+            <CreatorsContact />
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs text-muted-foreground">
             <Link href="/pricing" className="transition hover:text-foreground">

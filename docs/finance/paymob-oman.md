@@ -58,3 +58,26 @@ References:
 https://developers.paymob.com/paymob-docs/intention-apis/create-intention
 https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/transaction-callbacks
 https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac
+
+## Pausing and recovery
+
+During an incident set `PAYMOB_CHECKOUT_PAUSED=true` and keep the gateway,
+credentials and mode unchanged. This stops new purchases while allowing signed
+callbacks to settle existing ones. Disabling the gateway completely returns 503
+for callbacks. Install the Nginx payment location and verify equivalent edge log
+redaction before exposing the endpoints.
+
+The organization lock admits one unresolved checkout per mode, even across
+different browser tabs. The server expires an untouched PENDING checkout on the
+next purchase attempt after the 30-minute intention plus two minutes of grace. A
+signed bank-pending event moves it to PROCESSING. Never expire PROCESSING,
+UNKNOWN, CREATING or REVIEW by time alone. A confirmed decline can be retried.
+Late success can still settle an expired or failed checkout exactly once.
+
+A verified event enters PaymobInbox before correlation. Only normalized fields
+and a fingerprint are stored. Early events are replayed when the provider order
+is linked. Unmatched deliveries return 503 and remain available for
+investigation. Check stale inbox entries against the dashboard using mode,
+order, transaction, amount, currency and integration. Never guess the workspace
+from a browser redirect or a customer screenshot. Escalate unresolved matches to
+finance.

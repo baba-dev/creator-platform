@@ -5,6 +5,13 @@ import { z } from "zod";
 import { getRequestSession } from "@/lib/request-auth";
 import { hasTrustedMutationOrigin } from "@/lib/request-security";
 
+import { rateLimit } from "@/lib/rate-limit";
+const checkoutLimit = rateLimit({
+  prefix: "paymob-start",
+  max: 6,
+  windowMs: 60000,
+  failureMode: "closed",
+});
 const field = z.string().trim().min(1).max(100);
 const inputSchema = z.object({
   packageId: z.enum(["5", "10", "25", "50"]),
@@ -41,6 +48,8 @@ export async function POST(
       { error: "Organization not found." },
       { status: 404 },
     );
+  const blocked = await checkoutLimit.check(session.user.id);
+  if (blocked) return blocked;
   const input = inputSchema.safeParse(await request.json().catch(() => null));
   if (!input.success)
     return NextResponse.json(
@@ -49,7 +58,7 @@ export async function POST(
     );
   try {
     const config = readPaymobConfig();
-    if (!config)
+    if (!config || config.checkoutPaused)
       return NextResponse.json(
         { error: "Online payments unavailable." },
         { status: 503 },

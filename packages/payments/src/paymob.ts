@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
+export const checkoutSeconds = 1800;
 const origin = "https://oman.paymob.com";
 export type PaymobMode = "test" | "live";
 export interface PaymobConfig {
@@ -8,6 +9,8 @@ export interface PaymobConfig {
   publicKey: string;
   hmacSecret: string;
   integrationIds: number[];
+  omanNetId?: string;
+  checkoutPaused?: boolean;
   appOrigin: string;
 }
 
@@ -51,6 +54,10 @@ export function readPaymobConfig(
     publicKey,
     hmacSecret,
     integrationIds,
+    omanNetId: env.PAYMOB_OMANNET_INTEGRATION_ID || undefined,
+    checkoutPaused:
+      env.PAYMOB_CHECKOUT_PAUSED !== undefined &&
+      env.PAYMOB_CHECKOUT_PAUSED !== "false",
     appOrigin: appUrl.origin,
   };
 }
@@ -108,7 +115,7 @@ export async function createPaymobIntention(
       items: [{ name: "Creators credits", amount, quantity: 1 }],
       billing_data: input.billing,
       special_reference: input.paymentId,
-      expiration: 1800,
+      expiration: checkoutSeconds,
       notification_url: `${config.appOrigin}/api/webhooks/paymob`,
       redirection_url: `${config.appOrigin}/api/billing/paymob/return`,
     }),
@@ -185,6 +192,7 @@ export function verifyPaymobTransaction(
     !amount ||
     typeof obj.created_at !== "string" ||
     typeof obj.currency !== "string" ||
+    !/^[A-Z]{3}$/.test(obj.currency) ||
     flags.some((key) => typeof obj[key] !== "boolean") ||
     [source.pan, source.sub_type, source.type].some(
       (value) => typeof value !== "string" && value !== null,
@@ -237,6 +245,7 @@ export function verifyPaymobTransaction(
     amountBaisa: BigInt(amount),
     currency: obj.currency,
     outcome,
-    signature: signature.toLowerCase(),
+    // Deduplicate on a digest. Never store the callback authenticator.
+    signature: createHash("sha256").update(expected).digest("hex"),
   };
 }

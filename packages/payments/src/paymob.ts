@@ -117,7 +117,7 @@ export async function createPaymobIntention(
       special_reference: input.paymentId,
       expiration: checkoutSeconds,
       notification_url: `${config.appOrigin}/api/webhooks/paymob`,
-      redirection_url: `${config.appOrigin}/api/billing/paymob/return`,
+      redirection_url: `${config.appOrigin}/api/billing/paymob/return/${input.paymentId}`,
     }),
   });
   if (!response.ok) throw new Error("Paymob intention not confirmed.");

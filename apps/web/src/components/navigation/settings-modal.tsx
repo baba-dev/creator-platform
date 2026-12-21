@@ -1,5 +1,6 @@
 "use client";
 
+import { BillingLink } from "@/components/billing/billing-link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -241,7 +242,11 @@ export function SettingsModal({
                     className="mt-1 w-full rounded-xl border border-border bg-surface-sunken px-3.5 py-2 text-xs font-medium text-foreground outline-hidden"
                   />
                 </div>
-                <div className="pt-2">
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <BillingLink
+                    onClick={onClose}
+                    className="border border-border bg-card px-4"
+                  />
                   <Link
                     href={`/app/${organization.slug}/storage` as Route}
                     onClick={onClose}

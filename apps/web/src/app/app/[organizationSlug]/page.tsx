@@ -1,3 +1,4 @@
+import { BillingLink } from "@/components/billing/billing-link";
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { db } from "@aiwa/db";
 import type { Route } from "next";
@@ -187,7 +188,13 @@ export default async function OrganizationWorkspacePage({
           <MetricCard
             label="Available credits"
             value={credits.toLocaleString("en-US")}
-            detail="Ready to create"
+            detail={
+              membership.organization.ownerUserId === session.user.id ? (
+                <BillingLink className="px-0 min-h-6" />
+              ) : (
+                "Ready to create"
+              )
+            }
             icon="credits"
             accent="violet"
           />
@@ -378,7 +385,7 @@ function MetricCard({
 }: {
   label: string;
   value: string;
-  detail: string;
+  detail: React.ReactNode;
   icon: IconName;
   accent: "violet" | "cyan" | "amber" | "emerald";
 }) {

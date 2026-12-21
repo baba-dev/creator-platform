@@ -1,5 +1,6 @@
 "use client";
 
+import { BillingLink } from "@/components/billing/billing-link";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -257,7 +258,8 @@ export function GenerationCostPreview({
                 role="alert"
                 className="mt-3 text-xs font-medium text-destructive"
               >
-                Insufficient balance to cover the maximum hold.
+                Insufficient balance to cover the maximum hold.{" "}
+                <BillingLink newTab />
               </p>
             )}
             {canSpend === false && (
@@ -506,6 +508,7 @@ export function GenerationCostPreview({
                   </div>
                 )}
               </dl>
+              <BillingLink newTab />
               <p className="rounded-xl bg-primary/5 p-3 text-xs leading-5 text-muted-foreground">
                 {fixed
                   ? "The price is fixed for these quoted inputs. Failed or cancelled jobs follow the platform's ledger settlement rules."

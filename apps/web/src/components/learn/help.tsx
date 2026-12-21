@@ -18,7 +18,7 @@ export function LearnHelp() {
             : "getting-started";
   return (
     <div className="flex flex-wrap items-center justify-end gap-x-5 gap-y-1 px-5 py-4">
-      <CreatorsContact />
+      {!/^\/app\/[^/]+\/billing\/?$/.test(path) ? <CreatorsContact /> : null}
       <Link
         href={`/learn/topics/${topic}` as Route}
         className="inline-flex min-h-10 items-center text-sm font-semibold text-primary"

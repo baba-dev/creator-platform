@@ -1,0 +1,41 @@
+CREATE TABLE `OnlinePayment` (
+  `id` VARCHAR(191) NOT NULL,
+  `organizationId` VARCHAR(191) NOT NULL,
+  `createdById` VARCHAR(191) NOT NULL,
+  `idempotencyKey` VARCHAR(191) NOT NULL,
+  `mode` VARCHAR(191) NOT NULL,
+  `amountBaisa` BIGINT NOT NULL,
+  `currency` VARCHAR(191) NOT NULL DEFAULT 'OMR',
+  `creditsGranted` BIGINT NOT NULL DEFAULT 0,
+  `integrationIds` JSON NOT NULL,
+  `status` ENUM('CREATING','PENDING','UNKNOWN','PAID','TEST_PAID','REVIEW') NOT NULL DEFAULT 'CREATING',
+  `providerOrderId` VARCHAR(191) NULL,
+  `providerIntentionId` VARCHAR(191) NULL,
+  `providerTransactionId` VARCHAR(191) NULL,
+  `ledgerEntryId` VARCHAR(191) NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updatedAt` DATETIME(3) NOT NULL,
+  `paidAt` DATETIME(3) NULL,
+  UNIQUE INDEX `OnlinePayment_providerOrderId_key`(`providerOrderId`),
+  UNIQUE INDEX `OnlinePayment_providerIntentionId_key`(`providerIntentionId`),
+  UNIQUE INDEX `OnlinePayment_providerTransactionId_key`(`providerTransactionId`),
+  UNIQUE INDEX `OnlinePayment_ledgerEntryId_key`(`ledgerEntryId`),
+  UNIQUE INDEX `OnlinePayment_organizationId_idempotencyKey_key`(`organizationId`, `idempotencyKey`),
+  INDEX `OnlinePayment_organizationId_createdAt_idx`(`organizationId`, `createdAt`),
+  INDEX `OnlinePayment_status_updatedAt_idx`(`status`, `updatedAt`),
+  PRIMARY KEY (`id`),
+  CONSTRAINT `OnlinePayment_organizationId_fkey` FOREIGN KEY (`organizationId`) REFERENCES `Organization`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE `OnlinePaymentEvent` (
+  `id` VARCHAR(191) NOT NULL,
+  `paymentId` VARCHAR(191) NOT NULL,
+  `signature` VARCHAR(128) NOT NULL,
+  `transactionId` VARCHAR(191) NOT NULL,
+  `outcome` VARCHAR(191) NOT NULL,
+  `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE INDEX `OnlinePaymentEvent_signature_key`(`signature`),
+  INDEX `OnlinePaymentEvent_paymentId_createdAt_idx`(`paymentId`, `createdAt`),
+  PRIMARY KEY (`id`),
+  CONSTRAINT `OnlinePaymentEvent_paymentId_fkey` FOREIGN KEY (`paymentId`) REFERENCES `OnlinePayment`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

@@ -81,3 +81,24 @@ investigation. Check stale inbox entries against the dashboard using mode,
 order, transaction, amount, currency and integration. Never guess the workspace
 from a browser redirect or a customer screenshot. Escalate unresolved matches to
 finance.
+
+## PAY-4 customer billing
+
+Workspace owners can reach `/app/{slug}/billing` through the dashboard, sidebar,
+organization settings, generation quote and Pixel balance card. Studio and Pixel
+links open a separate tab so the current prompt stays in place. The wallet and
+online history remain readable while checkout is disabled. Only the owner of the
+active workspace can view this page.
+
+Use `/api/billing/paymob/return/{paymentId}` as the per-intention return path.
+The server discards all query values and scopes the local reference to the
+signed-in owner. The original static return route remains a safe fallback for
+old intentions. Verify dynamic paths and payment redirects with Paymob before
+activation. Suppress payment query strings in edge and application logs.
+
+History lists online purchases in Muscat time. Confirmed live purchases offer a
+plain-text receipt. Tax invoices, PDF receipts, reconciliation and dispute
+handling are outside PAY-4. The page reads the ledger-backed balance and
+refreshes pending results for a bounded period. Customers can check again
+manually. Closing the hosted page is not proof of a failed payment. A checkout
+with no callback remains pending until expiry.

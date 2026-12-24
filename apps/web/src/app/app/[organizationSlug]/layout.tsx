@@ -1,3 +1,5 @@
+import { checkoutOptions } from "@aiwa/payments";
+import { BillingProvider } from "@/components/billing/billing-link";
 import type { ReactNode } from "react";
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { getAssistantSettings } from "@aiwa/assistant";
@@ -115,61 +117,70 @@ export default async function OrganizationLayout({
   }));
 
   return (
-    <WorkspaceShell
-      sidebarProps={{
-        slug: organizationSlug,
-        user,
-        organization,
-        credits,
-        initialProjects: projects,
-        initialThreads: threads,
-        initialFavoriteAssets: favoriteAssets,
-      }}
-      header={
-        <header className="relative z-40 hidden min-h-[64px] items-center justify-between overflow-visible border-b border-border bg-background/85 px-6 backdrop-blur-xl lg:flex">
-          <PrimaryMenu slug={organizationSlug} />
+    <BillingProvider
+      slug={
+        membership.organization.ownerUserId === session.user.id
+          ? organizationSlug
+          : null
+      }
+      available={Boolean(checkoutOptions())}
+    >
+      <WorkspaceShell
+        sidebarProps={{
+          slug: organizationSlug,
+          user,
+          organization,
+          credits,
+          initialProjects: projects,
+          initialThreads: threads,
+          initialFavoriteAssets: favoriteAssets,
+        }}
+        header={
+          <header className="relative z-40 hidden min-h-[64px] items-center justify-between overflow-visible border-b border-border bg-background/85 px-6 backdrop-blur-xl lg:flex">
+            <PrimaryMenu slug={organizationSlug} />
 
-          <div className="flex items-center gap-3">
-            <UserHeaderMenu
-              slug={organizationSlug}
-              user={user}
-              organization={organization}
-              role={membership.role}
-            />
-            <ThemeToggle />
-          </div>
-        </header>
-      }
-      mobileHeader={
-        <MobileHeader
-          slug={organizationSlug}
-          user={user}
-          organization={organization}
-          role={membership.role}
-          credits={credits}
-          initialProjects={projects}
-          initialThreads={threads}
-          initialFavoriteAssets={favoriteAssets}
-        />
-      }
-      activityCenter={
-        <GenerationActivityCenter
-          organizationId={membership.organizationId}
-          organizationSlug={organizationSlug}
-        />
-      }
-      assistantWidget={
-        canUseAssistant &&
-        assistantSettings.enabled &&
-        assistantSettings.providerModel ? (
-          <AssistantWidget
+            <div className="flex items-center gap-3">
+              <UserHeaderMenu
+                slug={organizationSlug}
+                user={user}
+                organization={organization}
+                role={membership.role}
+              />
+              <ThemeToggle />
+            </div>
+          </header>
+        }
+        mobileHeader={
+          <MobileHeader
+            slug={organizationSlug}
+            user={user}
+            organization={organization}
+            role={membership.role}
+            credits={credits}
+            initialProjects={projects}
+            initialThreads={threads}
+            initialFavoriteAssets={favoriteAssets}
+          />
+        }
+        activityCenter={
+          <GenerationActivityCenter
             organizationId={membership.organizationId}
             organizationSlug={organizationSlug}
           />
-        ) : null
-      }
-    >
-      {children}
-    </WorkspaceShell>
+        }
+        assistantWidget={
+          canUseAssistant &&
+          assistantSettings.enabled &&
+          assistantSettings.providerModel ? (
+            <AssistantWidget
+              organizationId={membership.organizationId}
+              organizationSlug={organizationSlug}
+            />
+          ) : null
+        }
+      >
+        {children}
+      </WorkspaceShell>
+    </BillingProvider>
   );
 }

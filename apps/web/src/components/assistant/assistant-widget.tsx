@@ -1,5 +1,6 @@
 "use client";
 
+import { BillingLink } from "@/components/billing/billing-link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter, usePathname } from "next/navigation";
@@ -1398,7 +1399,8 @@ function ToolCard({
         <p className="mt-1 font-display text-xl font-bold text-foreground">
           {String(output.balanceDisplay ?? `${output.balanceCredits} credits`)}
         </p>
-        <div className="mt-2.5 pt-2 border-t border-border/60 flex justify-end">
+        <div className="mt-2.5 pt-2 border-t border-border/60 flex flex-wrap justify-between">
+          <BillingLink newTab />
           <button
             type="button"
             onClick={() => onNavigate("/")}

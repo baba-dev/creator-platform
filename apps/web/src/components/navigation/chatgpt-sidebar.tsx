@@ -1,5 +1,6 @@
 "use client";
 
+import { BillingLink } from "@/components/billing/billing-link";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
@@ -848,7 +849,10 @@ export function ChatGPTAppSidebar({
           </div>
         </div>
 
-        {/* Bottom Profile Pill (ChatGPT Style) */}
+        <BillingLink
+          className="mx-3 mb-1 border border-border bg-card"
+          onClick={onItemClick}
+        />
         <div className="p-2.5 border-t border-border/80 bg-sidebar/95">
           <div className="flex items-center gap-3 rounded-2xl border border-border/60 bg-card/70 p-2 shadow-2xs hover:border-primary/40 transition">
             {/* Avatar with User Initials (ChatGPT Style) */}

@@ -1,5 +1,6 @@
 import { randomUUID, randomInt } from "node:crypto";
 import { db } from "@aiwa/db";
+import { customerBilling } from "../src/customer-billing";
 import { it, expect, vi } from "vitest";
 import { receivePaymobEvent, startOnlinePayment } from "../src/online-payments";
 import type { PaymobConfig, VerifiedPaymobTransaction } from "../src/paymob";
@@ -139,8 +140,40 @@ it.runIf(
         }),
       ).toMatchObject({ kind: "existing", status: "UNKNOWN" });
       expect(request).toHaveBeenCalledTimes(3);
+
+      // Turning off checkout must not hide the owner's history or an unresolved payment.
+      vi.stubEnv("PAYMOB_ENABLED", "false");
+      const reference = wallet.entries[0]!.referenceId!;
+      const history = await customerBilling(org.id, owner.id, reference, 1);
+      expect(history.rows).toHaveLength(3);
+      expect(history.selected).toMatchObject({
+        id: reference,
+        status: "PAID",
+        credits: "5000",
+      });
+      expect(history.active?.status).toBe("UNKNOWN");
+      expect(history.options).toBeNull();
+      expect(await customerBilling(org.id, "unrelated", reference, 1)).toEqual({
+        active: null,
+        selected: null,
+        rows: [],
+        more: false,
+        options: null,
+      });
+      await db.organization.update({
+        where: { id: org.id },
+        data: { status: "SUSPENDED" },
+      });
+      expect(
+        await customerBilling(org.id, owner.id, reference, 1),
+      ).toMatchObject({
+        active: null,
+        selected: null,
+        rows: [],
+      });
     } finally {
       vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
       const organizationId = org.id;
       await db.$transaction([
         db.paymobInbox.deleteMany({

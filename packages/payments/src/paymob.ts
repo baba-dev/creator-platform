@@ -22,6 +22,20 @@ export function readPaymobConfig(
   const secretKey = env.PAYMOB_SECRET_KEY ?? "";
   const publicKey = env.PAYMOB_PUBLIC_KEY ?? "";
   const hmacSecret = env.PAYMOB_HMAC_SECRET ?? "";
+  // Paymob can prefix both keys with the merchant country. Preserve the
+  // complete strings for the Intention API and Unified Checkout.
+  const matchingKeys = ["", "omn_", "om_", "oman_"].some((prefix) => {
+    const secretPrefix = prefix + "sk_" + mode + "_";
+    const publicPrefix = prefix + "pk_" + mode + "_";
+    return (
+      secretKey.startsWith(secretPrefix) &&
+      publicKey.startsWith(publicPrefix) &&
+      secretKey.length > secretPrefix.length &&
+      publicKey.length > publicPrefix.length &&
+      !/\s/.test(secretKey) &&
+      !/\s/.test(publicKey)
+    );
+  });
   const appUrl = new URL(env.APP_URL ?? "http://localhost");
   const rawIds = [
     env.PAYMOB_CARD_INTEGRATION_ID,
@@ -31,8 +45,7 @@ export function readPaymobConfig(
   if (
     env.PAYMOB_ENABLED !== "true" ||
     (mode !== "test" && mode !== "live") ||
-    !secretKey.startsWith(`sk_${mode}_`) ||
-    !publicKey.startsWith(`pk_${mode}_`) ||
+    !matchingKeys ||
     !hmacSecret.trim() ||
     !integrationIds.length ||
     rawIds.some((value) => !/^[1-9][0-9]*$/.test(value)) ||

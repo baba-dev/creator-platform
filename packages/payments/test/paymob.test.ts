@@ -56,6 +56,38 @@ describe("Paymob Oman", () => {
     ).toThrow();
   });
 
+  it.each(["omn_", "om_", "oman_"])(
+    "preserves Oman key pair %s for checkout",
+    (prefix) => {
+      const secretKey = prefix + env.PAYMOB_SECRET_KEY;
+      const publicKey = prefix + env.PAYMOB_PUBLIC_KEY;
+      expect(
+        readPaymobConfig({
+          ...env,
+          PAYMOB_SECRET_KEY: secretKey,
+          PAYMOB_PUBLIC_KEY: publicKey,
+        }),
+      ).toMatchObject({ secretKey, publicKey, mode: "test" });
+    },
+  );
+
+  it.each([
+    ["omn_sk_live_example", "omn_pk_live_example"],
+    ["omn_sk_test_example", "omn_pk_live_example"],
+    ["omn_sk_test_example", "pk_test_example"],
+    ["egy_sk_test_example", "egy_pk_test_example"],
+    ["omn_sk_test_", "omn_pk_test_example"],
+    ["omn_sk_test_ example", "omn_pk_test_example"],
+  ])("rejects invalid regional key pairs %#", (secretKey, publicKey) => {
+    expect(() =>
+      readPaymobConfig({
+        ...env,
+        PAYMOB_SECRET_KEY: secretKey,
+        PAYMOB_PUBLIC_KEY: publicKey,
+      }),
+    ).toThrow("Invalid Paymob configuration.");
+  });
+
   it("verifies signed fields and rejects tampering", () => {
     expect(
       verifyPaymobTransaction(

@@ -202,6 +202,7 @@ export function verifyPaymobTransaction(
     !orderId ||
     !transactionId ||
     !integrationId ||
+    !positiveId(obj.owner) ||
     !amount ||
     typeof obj.created_at !== "string" ||
     typeof obj.currency !== "string" ||
@@ -227,6 +228,7 @@ export function verifyPaymobTransaction(
     obj.is_standalone_payment,
     obj.is_voided,
     order.id,
+    obj.owner,
     obj.pending,
     source.pan,
     source.sub_type,

@@ -1,9 +1,13 @@
-import { randomUUID, randomInt } from "node:crypto";
+import { createHmac, randomUUID, randomInt } from "node:crypto";
 import { db } from "@aiwa/db";
 import { customerBilling } from "../src/customer-billing";
 import { it, expect, vi } from "vitest";
 import { receivePaymobEvent, startOnlinePayment } from "../src/online-payments";
-import type { PaymobConfig, VerifiedPaymobTransaction } from "../src/paymob";
+import {
+  verifyPaymobTransaction,
+  type PaymobConfig,
+  type VerifiedPaymobTransaction,
+} from "../src/paymob";
 
 const config: PaymobConfig = {
   mode: "live",
@@ -160,6 +164,75 @@ it.runIf(
         more: false,
         options: null,
       });
+      // A delayed delivery can recover even an expired test checkout once.
+      const sandbox = { ...config, mode: "test" as const };
+      const testOrder = orderId + 4;
+      const testTransaction = orderId + 5;
+      const testPayment = await db.onlinePayment.create({
+        data: {
+          organizationId: org.id,
+          createdById: owner.id,
+          idempotencyKey: randomUUID(),
+          mode: "test",
+          status: "EXPIRED",
+          amountBaisa: 5000n,
+          integrationIds: ["11"],
+          providerOrderId: String(testOrder),
+          expiresAt: new Date(Date.now() - 60000),
+        },
+      });
+      const obj = {
+        amount_cents: 5000,
+        created_at: "2026-12-08T00:00:00Z",
+        currency: "OMR",
+        error_occured: false,
+        has_parent_transaction: false,
+        id: testTransaction,
+        integration_id: 11,
+        is_3d_secure: true,
+        is_auth: false,
+        is_capture: false,
+        is_refunded: false,
+        is_standalone_payment: true,
+        is_voided: false,
+        order: { id: testOrder },
+        owner: 789,
+        pending: false,
+        source_data: { pan: "2346", sub_type: "MasterCard", type: "card" },
+        success: true,
+      };
+      const signature = createHmac("sha512", sandbox.hmacSecret)
+        .update(
+          `50002026-12-08T00:00:00ZOMRfalsefalse${testTransaction}11truefalsefalsefalsetruefalse${testOrder}789false2346MasterCardcardtrue`,
+        )
+        .digest("hex");
+      const verified = verifyPaymobTransaction(
+        { type: "TRANSACTION", obj },
+        signature,
+        sandbox.hmacSecret,
+      );
+      expect(verified).not.toBeNull();
+      expect(await receivePaymobEvent(sandbox, verified!)).toBe("settled");
+      expect(await receivePaymobEvent(sandbox, verified!)).toBe("duplicate");
+      expect(
+        await db.onlinePayment.findUniqueOrThrow({
+          where: { id: testPayment.id },
+        }),
+      ).toMatchObject({
+        status: "TEST_PAID",
+        creditsGranted: 0n,
+        ledgerEntryId: null,
+      });
+      expect(
+        await db.onlinePaymentEvent.count({
+          where: { paymentId: testPayment.id },
+        }),
+      ).toBe(1);
+      expect(
+        (await db.wallet.findUniqueOrThrow({ where: { id: wallet.id } }))
+          .balanceCache,
+      ).toBe(10000n);
+
       await db.organization.update({
         where: { id: org.id },
         data: { status: "SUSPENDED" },

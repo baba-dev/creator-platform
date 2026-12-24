@@ -30,13 +30,14 @@ const obj = {
   is_standalone_payment: true,
   is_voided: false,
   order: { id: 456 },
+  owner: 789,
   pending: false,
   source_data: { pan: "1234", sub_type: "Visa", type: "card" },
   success: true,
 };
 const signature = createHmac("sha512", env.PAYMOB_HMAC_SECRET)
   .update(
-    "50002026-12-08T00:00:00ZOMRfalsefalse987123truefalsefalsefalsetruefalse456false1234Visacardtrue",
+    "50002026-12-08T00:00:00ZOMRfalsefalse987123truefalsefalsefalsetruefalse456789false1234Visacardtrue",
   )
   .digest("hex");
 
@@ -112,6 +113,55 @@ describe("Paymob Oman", () => {
       verifyPaymobTransaction(
         { type: "TRANSACTION", obj },
         "00".repeat(64),
+        env.PAYMOB_HMAC_SECRET,
+      ),
+    ).toBeNull();
+  });
+
+  it("matches the Paymob processed callback example with a synthetic secret", () => {
+    // Independent fixture computed from Paymob's published Step 2 string.
+    // https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac/hmac-transaction-callback
+    const example = {
+      ...obj,
+      amount_cents: 100000,
+      created_at: "2024-06-13T11:33:44.592345",
+      currency: "EGP",
+      id: 192036465,
+      integration_id: 4097558,
+      order: { id: 217503754 },
+      owner: 302852,
+      source_data: { pan: "2346", sub_type: "MasterCard", type: "card" },
+    };
+    const expected =
+      "de93afdacbe097b8b29a3822f252bc670643dbc064a1d300f6c6a8be205a11d2c3fec4da1ca641d735d850ca89d73522573cfc89a3b6acb5d208290d8347e957";
+    expect(
+      verifyPaymobTransaction(
+        { type: "TRANSACTION", obj: example },
+        expected,
+        env.PAYMOB_HMAC_SECRET,
+      ),
+    ).toMatchObject({ orderId: "217503754", outcome: "PAID" });
+  });
+
+  it("rejects a modified or missing owner and the obsolete ownerless signature", () => {
+    const omitted = createHmac("sha512", env.PAYMOB_HMAC_SECRET)
+      .update(
+        "50002026-12-08T00:00:00ZOMRfalsefalse987123truefalsefalsefalsetruefalse456false1234Visacardtrue",
+      )
+      .digest("hex");
+    for (const owner of [undefined, null, 0, 790, {}, ""]) {
+      expect(
+        verifyPaymobTransaction(
+          { type: "TRANSACTION", obj: { ...obj, owner } },
+          signature,
+          env.PAYMOB_HMAC_SECRET,
+        ),
+      ).toBeNull();
+    }
+    expect(
+      verifyPaymobTransaction(
+        { type: "TRANSACTION", obj },
+        omitted,
         env.PAYMOB_HMAC_SECRET,
       ),
     ).toBeNull();

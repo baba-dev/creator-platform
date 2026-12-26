@@ -1,3 +1,4 @@
+import { supportsSpeechPrice } from "@aiwa/providers";
 import { db } from "@aiwa/db";
 import { estimateGeneration, type PriceSnapshot } from "@aiwa/credits";
 import {
@@ -111,8 +112,25 @@ export async function estimateAuthorizedGeneration(
       400,
     );
 
-  if (model.mediaKind === "VOICE" && input.task === "seed-audio") {
-    if (model.providerModelId !== "seed-audio-1.0")
+  if (
+    model.mediaKind === "VOICE" &&
+    !input.task &&
+    !supportsSpeechPrice(
+      model.providerModelId,
+      activePriceVersion.pricingDimension,
+    )
+  ) {
+    throw new QuoteValidationError(
+      "Choose a speech synthesis model with active speech pricing.",
+      409,
+    );
+  }
+  if (input.task === "seed-audio") {
+    if (
+      model.mediaKind !== "VOICE" ||
+      model.providerModelId !== "seed-audio-1.0" ||
+      activePriceVersion.pricingDimension !== "SECOND"
+    )
       throw new QuoteValidationError(
         "This model does not support Seed Audio generation.",
         400,

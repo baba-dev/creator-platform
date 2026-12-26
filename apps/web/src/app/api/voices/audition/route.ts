@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { SPEECH_MODEL_ID } from "@aiwa/providers";
+import { isBytePlusVoiceConfigured } from "@aiwa/providers/byteplus";
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { db } from "@aiwa/db";
 import {
@@ -13,6 +14,7 @@ import { getRequestSession } from "@/lib/request-auth";
 import { hasTrustedMutationOrigin } from "@/lib/request-security";
 
 const auditionSchema = z.object({
+  idempotencyKey: z.uuid(),
   organizationId: z.string().min(1),
   voiceKey: z.string().min(1).max(100),
   text: z.string().trim().min(1).max(300),
@@ -54,12 +56,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Access denied." }, { status: 403 });
     }
 
-    const preset = resolvePresetVoice(input.voiceKey);
+    resolvePresetVoice(input.voiceKey, SPEECH_MODEL_ID);
     const now = new Date();
 
     const voiceModel = await db.providerModel.findFirst({
       where: {
-        providerModelId: { in: [...preset.supportedModels] },
+        provider: "BYTEPLUS",
+        providerModelId: SPEECH_MODEL_ID,
         mediaKind: "VOICE",
         enabled: true,
       },
@@ -75,20 +78,22 @@ export async function POST(request: Request) {
       },
     });
 
-    if (!voiceModel || !voiceModel.priceVersions[0]) {
+    if (
+      !isBytePlusVoiceConfigured() ||
+      !voiceModel ||
+      !voiceModel.priceVersions[0]
+    ) {
       return NextResponse.json(
         { error: "Voice synthesis model not configured or active." },
         { status: 503 },
       );
     }
 
-    const idempotencyKey = randomUUID();
-
     const job = await createVoiceJob(session.user.id, {
       organizationId: input.organizationId,
       modelId: voiceModel.id,
       priceVersionId: voiceModel.priceVersions[0].id,
-      idempotencyKey,
+      idempotencyKey: input.idempotencyKey,
       text: input.text,
       voiceKey: input.voiceKey,
       speechRate: input.speechRate,

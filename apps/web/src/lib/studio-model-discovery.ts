@@ -3,6 +3,7 @@ import { db } from "@aiwa/db";
 import {
   listStudioTasksForModel,
   STUDIO_TASK_DEFAULT_PROVIDER_MODEL_IDS,
+  supportsSpeechPrice,
   supportsStudioTask,
   type StudioTask,
 } from "@aiwa/providers";
@@ -112,20 +113,23 @@ function priceSupportsStudioTask(
     );
   }
   if (task === "prompt-enhancement") {
+    if (row.provider === "BYTEPLUS") return false;
     return (
       price.pricingDimension === "REQUEST" ||
-      hasValidTextTokenPricing(price, row.provider)
+      (price.usageRates != null &&
+        hasValidTextTokenPricing(price, row.provider))
     );
   }
   if (task === "speech-synthesis") {
     return (
       row.mediaKind === "VOICE" &&
-      (price.pricingDimension === "CHARACTER" ||
-        price.pricingDimension === "REQUEST")
+      row.provider === "BYTEPLUS" &&
+      supportsSpeechPrice(row.providerModelId, price.pricingDimension)
     );
   }
   if (task === "transcription") {
     return (
+      row.provider === "GROQ" &&
       row.mediaKind === "VOICE" &&
       (price.pricingDimension === "SECOND" ||
         price.pricingDimension === "REQUEST")

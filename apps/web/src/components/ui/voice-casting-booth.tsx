@@ -1,4 +1,9 @@
 "use client";
+import {
+  mediaAttempt,
+  mediaJobResult,
+  readMediaJob,
+} from "@/lib/media-job-client";
 
 import { useState, useEffect, useRef } from "react";
 import { Icon } from "@/components/ui/icon";
@@ -238,6 +243,7 @@ export function VoiceCastingBooth({
   const [auditionError, setAuditionError] = useState<string | null>(null);
 
   // Polling ref
+  const auditionAttempt = useRef<ReturnType<typeof mediaAttempt> | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [prevVoiceKey, setPrevVoiceKey] = useState(currentVoiceKey);
@@ -256,6 +262,7 @@ export function VoiceCastingBooth({
 
   useEffect(() => {
     return () => {
+      auditionAttempt.current = null;
       if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
     };
   }, []);
@@ -278,14 +285,20 @@ export function VoiceCastingBooth({
     setAuditioningVoice(voiceKey);
 
     try {
+      const auditionRequest = {
+        organizationId,
+        voiceKey,
+        text: testPhrase.slice(0, 280),
+        speechRate,
+      };
+      const attempt = mediaAttempt(auditionAttempt.current, auditionRequest);
+      auditionAttempt.current = attempt;
       const res = await fetch("/api/voices/audition", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          organizationId,
-          voiceKey,
-          text: testPhrase.slice(0, 280),
-          speechRate,
+          ...auditionRequest,
+          idempotencyKey: attempt.key,
         }),
       });
 
@@ -295,65 +308,48 @@ export function VoiceCastingBooth({
       }
 
       const { jobId } = await res.json();
+      if (auditionAttempt.current !== attempt) return;
+      if (typeof jobId !== "string" || !jobId)
+        throw new Error("Could not confirm audition. Check History.");
 
       // Poll with progressive backoff. A new audition or unmount cancels
       // the pending timer so stale requests cannot update the booth.
       if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
 
-      const poll = async (attempt: number): Promise<void> => {
-        if (attempt > 30) {
+      const poll = async (round: number): Promise<void> => {
+        if (round > 30) {
           setAuditioningVoice(null);
-          setAuditionError("Audition request timed out. Please try again.");
+          setAuditionError(
+            "Audition is delayed. Check History for the result.",
+          );
           return;
         }
 
         try {
-          const pollRes = await fetch(`/api/generation-jobs/${jobId}`, {
-            cache: "no-store",
-          });
-          if (pollRes.ok) {
-            const pollData = await pollRes.json();
-            const job = pollData.job;
-
-            if (job.status === "SUCCEEDED") {
-              setAuditioningVoice(null);
-              const assetId =
-                job.outputPayload?.assetIds?.[0] ||
-                pollData.assets?.[0]?.id ||
-                pollData.asset?.id;
-
-              if (assetId) {
-                setAuditionAudios((prev) => ({
-                  ...prev,
-                  [voiceKey]: `/api/assets/${assetId}`,
-                }));
-              } else {
-                setAuditionError(
-                  "Audition completed but its audio asset is not ready yet.",
-                );
-              }
-              return;
+          const job = await readMediaJob(organizationId, jobId);
+          const result = mediaJobResult(job, "audio");
+          if (auditionAttempt.current !== attempt) return;
+          if (result.assetId || result.error) {
+            setAuditioningVoice(null);
+            if (result.assetId) {
+              const url = `/api/assets/${encodeURIComponent(result.assetId)}`;
+              setAuditionAudios((prev) => ({ ...prev, [voiceKey]: url }));
+              auditionAttempt.current = null;
+            } else {
+              if (job.status === "FAILED" || job.status === "CANCELLED")
+                auditionAttempt.current = null;
+              setAuditionError(result.error ?? "Audition failed.");
             }
-
-            if (
-              job.status === "FAILED" ||
-              job.status === "CANCELLED" ||
-              job.status === "MANUAL_REVIEW"
-            ) {
-              setAuditioningVoice(null);
-              setAuditionError(
-                job.errorMessage || "Audition synthesis did not complete.",
-              );
-              return;
-            }
+            return;
           }
         } catch {
           // Transient polling failures are retried with backoff.
         }
 
-        const delayMs = Math.min(1500 + attempt * 250, 5000);
+        if (auditionAttempt.current !== attempt) return;
+        const delayMs = Math.min(1500 + round * 250, 5000);
         pollTimerRef.current = setTimeout(() => {
-          void poll(attempt + 1);
+          void poll(round + 1);
         }, delayMs);
       };
 

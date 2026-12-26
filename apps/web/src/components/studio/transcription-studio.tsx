@@ -1,4 +1,5 @@
 "use client";
+import { mediaAttempt } from "@/lib/media-job-client";
 
 import {
   CreativeLocaleButton,
@@ -277,6 +278,9 @@ export function TranscriptionStudio({
     );
   }
 
+  const submissionAttempt = useRef<ReturnType<typeof mediaAttempt> | null>(
+    null,
+  );
   async function transcribe() {
     if (
       !quote ||
@@ -292,18 +296,23 @@ export function TranscriptionStudio({
     setError(null);
     setActiveJob(null);
     try {
+      const submission = {
+        organizationId,
+        modelId: selectedModelId,
+        priceVersionId: quote.priceVersionId,
+        sourceAssetId,
+        ...(language.trim() ? { language: language.trim() } : {}),
+        localeIntent,
+      };
+      const attempt = mediaAttempt(submissionAttempt.current, submission);
+      submissionAttempt.current = attempt;
       const response = await fetch("/api/transcriptions", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          organizationId,
-          modelId: selectedModelId,
-          priceVersionId: quote.priceVersionId,
+          ...submission,
           quoteToken: quote.quoteToken,
-          idempotencyKey: crypto.randomUUID(),
-          sourceAssetId,
-          ...(language.trim() ? { language: language.trim() } : {}),
-          localeIntent,
+          idempotencyKey: attempt.key,
         }),
       });
       const data = (await response.json().catch(() => ({}))) as {
@@ -312,6 +321,7 @@ export function TranscriptionStudio({
       };
       if (!response.ok || !data.jobId)
         throw new Error(data.error ?? "Could not start transcription.");
+      submissionAttempt.current = null;
       setActiveJob({
         id: data.jobId,
         status: "QUEUED",

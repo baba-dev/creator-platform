@@ -1,3 +1,16 @@
+// Speech, prompt-directed audio and transcription share a database media
+// kind, but have different payloads, adapters and reservation policies.
+export const SPEECH_MODEL_ID = "seed-tts-2.0";
+export function supportsSpeechPrice(
+  modelId: string,
+  dimension: string,
+): boolean {
+  return (
+    modelId === SPEECH_MODEL_ID &&
+    (dimension === "CHARACTER" || dimension === "REQUEST")
+  );
+}
+
 export const STUDIO_TASKS = [
   "chat",
   "character-chat",
@@ -37,7 +50,7 @@ export const STUDIO_TASK_DEFAULT_PROVIDER_MODEL_IDS: Readonly<
   "brand-strategy": "seed-2-0-pro-260328",
   "story-planning": "dola-seed-2-1-turbo-260628",
   "prompt-enhancement": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-  "speech-synthesis": "seed-tts-2.0",
+  "speech-synthesis": SPEECH_MODEL_ID,
   transcription: "whisper-large-v3-turbo",
   "image-generation": "seedream-5-0-260128",
 };

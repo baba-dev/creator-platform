@@ -1475,6 +1475,36 @@ describe("voice processing", () => {
     expect(mocks.capture).not.toHaveBeenCalled();
   });
 
+  it("holds Seed Audio recovery for review when original duration is missing", async () => {
+    const p = provider();
+    const job = {
+      ...voiceBase,
+      requestPayload: { task: "seed-audio" },
+      providerModel: { providerModelId: "seed-audio-1.0" },
+      status: "PROCESSING",
+      outputPayload: {
+        stored: true,
+        byteSize: 300,
+        sha256: "a".repeat(64),
+        playbackDurationSeconds: 4,
+      },
+    };
+    mocks.db.generationJob.findUniqueOrThrow.mockResolvedValue(job);
+    const tx = transaction("PROCESSING", job);
+    await processVoiceJob("job1", p);
+    expect(p.submit).not.toHaveBeenCalled();
+    expect(mocks.capture).not.toHaveBeenCalled();
+    expect(mocks.release).not.toHaveBeenCalled();
+    expect(tx.generationJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "MANUAL_REVIEW",
+          errorCode: "AUDIO_USAGE_MISSING",
+        }),
+      }),
+    );
+  });
+
   it("finalizes already-stored audio without resubmitting to BytePlus", async () => {
     const p = provider();
     const sha256 = "a".repeat(64);

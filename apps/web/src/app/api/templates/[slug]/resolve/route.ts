@@ -1,5 +1,9 @@
 import { db } from "@aiwa/db";
-import { priceCredits } from "@aiwa/generation";
+import { quoteImageGeneration } from "@aiwa/credits";
+import {
+  getProviderRuntimeReadiness,
+  supportsSpeechPrice,
+} from "@aiwa/providers";
 import { creativeLocaleIntentSchema } from "@aiwa/generation/locale";
 import { resolveTemplateSchema } from "@aiwa/validation";
 import { NextResponse } from "next/server";
@@ -111,6 +115,12 @@ export async function POST(
     const compatible = models.filter(
       (model) =>
         model.priceVersions[0] &&
+        getProviderRuntimeReadiness(model).configured &&
+        (template.mediaKind !== "VOICE" ||
+          supportsSpeechPrice(
+            model.providerModelId,
+            model.priceVersions[0].pricingDimension,
+          )) &&
         modelSupportsTemplate(
           model,
           template.mediaKind as "IMAGE" | "VIDEO" | "VOICE",
@@ -137,7 +147,12 @@ export async function POST(
       template.mediaKind === "IMAGE" ? (defaults.outputCount ?? 1) : 1;
     const estimatedCredits =
       template.mediaKind === "IMAGE"
-        ? (priceCredits(price) * BigInt(outputCount)).toString()
+        ? quoteImageGeneration(price, {
+            providerModelId: model.providerModelId,
+            outputCount,
+            resolution: defaults.resolution,
+            referenceImageCount: resolved.referenceAssetIds.length,
+          }).customerCredits.toString()
         : null;
 
     return NextResponse.json(

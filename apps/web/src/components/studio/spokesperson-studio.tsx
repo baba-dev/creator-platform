@@ -1,4 +1,9 @@
 "use client";
+import {
+  mediaAttempt,
+  mediaJobResult,
+  readMediaJob,
+} from "@/lib/media-job-client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -94,8 +99,8 @@ interface StudioData {
 }
 
 /** Indicative retail conversion only. Real reservations happen per generation job. */
-function retailPart(credits: number, model: Model | null) {
-  if (!model || !Number.isSafeInteger(credits) || credits < 0) return null;
+function retailPart(credits: bigint, model: Model | null) {
+  if (!model || credits < 0n) return null;
   try {
     const perBaisa = BigInt(model.creditsPerBaisa ?? "0");
     const numerator = BigInt(model.fxBaisaNumerator ?? "0");
@@ -173,6 +178,9 @@ export function SpokespersonStudio({
     null,
   );
   const [stageMessage, setStageMessage] = useState<string>("");
+  const speechAttempt = useRef<ReturnType<typeof mediaAttempt> | null>(null);
+  const videoAttempt = useRef<ReturnType<typeof mediaAttempt> | null>(null);
+  const auditionAttempt = useRef<ReturnType<typeof mediaAttempt> | null>(null);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Background reload helper
@@ -270,7 +278,8 @@ export function SpokespersonStudio({
   // Clean up timer on unmount
   useEffect(() => {
     return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
     };
   }, []);
 
@@ -315,7 +324,9 @@ export function SpokespersonStudio({
       (a) =>
         (a.mimeType ?? "").startsWith("audio/") &&
         (a.durationMs ?? 0) > 0 &&
-        (a.durationMs ?? 0) <= 60_000,
+        (a.durationMs ?? 0) < 60_000 &&
+        Number(a.byteSize ?? 0) > 0 &&
+        Number(a.byteSize) <= 25 * 1024 * 1024,
     );
   }, [audioAssets]);
 
@@ -335,30 +346,23 @@ export function SpokespersonStudio({
   }, [audioMode, selectedAudioTrack, scriptText, speechRate]);
 
   const creditBreakdown = useMemo(() => {
-    const videoCreditsPerUnit = Math.max(
-      0,
-      Number(omniHumanModel?.credits ?? 0),
-    );
-    const videoUnitQuantity = Math.max(
-      1,
-      Number(omniHumanModel?.unitQuantity ?? 1),
-    );
+    const videoCreditsPerUnit = BigInt(omniHumanModel?.credits ?? "0");
+    const videoUnitQuantity = BigInt(omniHumanModel?.unitQuantity || "1") || 1n;
     const videoCredits =
-      Math.ceil(estimatedSeconds / videoUnitQuantity) * videoCreditsPerUnit;
-
-    let voiceCredits = 0;
+      ((BigInt(estimatedSeconds) + videoUnitQuantity - 1n) /
+        videoUnitQuantity) *
+      videoCreditsPerUnit;
+    let voiceCredits = 0n;
     if (audioMode === "SCRIPT" && voiceModel) {
-      const chars = scriptText.trim().length;
-      const voiceCreditsPerUnit = Math.max(0, Number(voiceModel.credits ?? 0));
-      const voiceUnitQuantity = Math.max(
-        1,
-        Number(voiceModel.unitQuantity ?? 1000),
-      );
-      voiceCredits = Math.ceil(chars / voiceUnitQuantity) * voiceCreditsPerUnit;
+      const chars = BigInt(Array.from(scriptText.trim()).length);
+      const quantity = BigInt(voiceModel.unitQuantity || "1000") || 1000n;
+      voiceCredits =
+        (voiceModel.pricingDimension === "REQUEST"
+          ? 1n
+          : (chars + quantity - 1n) / quantity) * BigInt(voiceModel.credits);
     }
-
     const totalCredits = videoCredits + voiceCredits;
-    const balanceNum = Number(data?.balance ?? 0);
+    const balanceNum = BigInt(data?.balance ?? "0");
     const pricingAvailable =
       Boolean(omniHumanModel) &&
       (audioMode !== "SCRIPT" || Boolean(voiceModel));
@@ -437,7 +441,7 @@ export function SpokespersonStudio({
       setError("Avatar portrait must be a JPEG or PNG file.");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size >= 5_000_000) {
       setError("Avatar portrait must be under 5 MB.");
       return;
     }
@@ -498,6 +502,8 @@ export function SpokespersonStudio({
       if (!res.ok || !json.asset) {
         throw new Error(json.error ?? "Failed to upload audio track.");
       }
+      if (!(json.asset.durationMs > 0 && json.asset.durationMs < 60_000))
+        throw new Error("Choose driving audio shorter than 60 seconds.");
       setAudioAssets((prev) => [json.asset, ...prev]);
       setDrivingAudioId(json.asset.id);
       setAudioMode("AUDIO_ASSET");
@@ -518,14 +524,20 @@ export function SpokespersonStudio({
     try {
       const textToAudition =
         scriptText.slice(0, 200).trim() || "Hello, this is an audition.";
+      const auditionRequest = {
+        organizationId,
+        voiceKey: selectedVoiceKey,
+        text: textToAudition,
+        speechRate,
+      };
+      const attempt = mediaAttempt(auditionAttempt.current, auditionRequest);
+      auditionAttempt.current = attempt;
       const res = await fetch("/api/voices/audition", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          organizationId,
-          voiceKey: selectedVoiceKey,
-          text: textToAudition,
-          speechRate,
+          ...auditionRequest,
+          idempotencyKey: attempt.key,
         }),
       });
 
@@ -538,22 +550,22 @@ export function SpokespersonStudio({
       const pollAudition = async (): Promise<string> => {
         for (let i = 0; i < 25; i++) {
           await new Promise((r) => setTimeout(r, 1000));
-          const jobRes = await fetch(
-            `/api/generation-jobs/${encodeURIComponent(body.jobId)}?organizationId=${encodeURIComponent(organizationId)}`,
+          const job = await readMediaJob(organizationId, body.jobId).catch(
+            () => null,
           );
-          if (jobRes.ok) {
-            const jobData = await jobRes.json();
-            if (jobData.status === "SUCCEEDED" && jobData.assets?.[0]?.id) {
-              return `/api/assets/${jobData.assets[0].id}`;
-            }
-            if (jobData.status === "FAILED") {
-              throw new Error(
-                jobData.errorMessage ?? "Audition synthesis failed.",
-              );
-            }
+          if (!job) continue;
+          const result = mediaJobResult(job, "audio");
+          if (result.error) {
+            if (job.status === "FAILED" || job.status === "CANCELLED")
+              auditionAttempt.current = null;
+            throw new Error(result.error);
+          }
+          if (result.assetId) {
+            auditionAttempt.current = null;
+            return `/api/assets/${encodeURIComponent(result.assetId)}`;
           }
         }
-        throw new Error("Audition request timed out.");
+        throw new Error("Audition is delayed. Check History for the result.");
       };
 
       const url = await pollAudition();
@@ -576,7 +588,6 @@ export function SpokespersonStudio({
       "Submitting to OmniHuman 1.5 talking avatar neural engine…",
     );
 
-    const idempotencyKey = crypto.randomUUID();
     const payload = {
       schemaVersion: 2,
       workflow: "TALKING_AVATAR",
@@ -584,7 +595,6 @@ export function SpokespersonStudio({
       projectId: projectId || undefined,
       modelId: omniHumanModel.id,
       priceVersionId: omniHumanModel.priceVersionId,
-      idempotencyKey,
       prompt: motionPrompt.trim(),
       sources: [
         { assetId: avatarAssetId, role: "AVATAR_IMAGE", position: 0 },
@@ -598,10 +608,12 @@ export function SpokespersonStudio({
       returnLastFrame: false,
     };
 
+    const attempt = mediaAttempt(videoAttempt.current, payload);
+    videoAttempt.current = attempt;
     const res = await fetch("/api/generations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, idempotencyKey: attempt.key }),
     });
 
     const body = await res.json();
@@ -621,44 +633,53 @@ export function SpokespersonStudio({
 
   // Poll job status until complete
   const startJobPolling = (jobId: string) => {
-    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+    if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+    pollTimerRef.current = null;
 
-    pollTimerRef.current = setInterval(async () => {
-      try {
-        const res = await fetch(
-          `/api/generation-jobs/${encodeURIComponent(jobId)}?organizationId=${encodeURIComponent(organizationId)}`,
-        );
-        if (!res.ok) return;
-        const job = await res.json();
-
-        if (job.status === "PROCESSING") {
+    let polls = 0;
+    const poll = async () => {
+      const job = await readMediaJob(organizationId, jobId).catch(() => null);
+      if (pollTimerRef.current !== timer) return;
+      if (job) {
+        const result = mediaJobResult(job, "video");
+        if (result.assetId || result.error) {
+          if (result.assetId) {
+            videoAttempt.current = null;
+            speechAttempt.current = null;
+            setActiveVideoAssetId(result.assetId);
+            setGenerationStage("complete");
+          } else {
+            if (job.status === "FAILED" || job.status === "CANCELLED")
+              videoAttempt.current = null;
+            setGenerationStage("error");
+            setError(result.error ?? "Video generation failed.");
+          }
+          void loadStudioData();
+          return;
+        }
+        if (job.status === "PROCESSING")
           setStageMessage(
             "Generating realistic head motion and vocal articulation…",
           );
-        } else if (job.status === "SUCCEEDED") {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-          setGenerationStage("complete");
-          const outputAsset = job.assets?.[0]?.id;
-          if (outputAsset) {
-            setActiveVideoAssetId(outputAsset);
-          }
-          void loadStudioData();
-        } else if (job.status === "FAILED") {
-          if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-          setGenerationStage("error");
-          setError(job.errorMessage ?? "OmniHuman generation failed.");
-          void loadStudioData();
-        }
-      } catch {
-        // Continue polling
       }
-    }, 3000);
+      if (++polls >= 240) {
+        setGenerationStage("error");
+        setError(
+          "The video is delayed. Check History for its status before submitting again.",
+        );
+        return;
+      }
+      timer = setTimeout(poll, 3000);
+      pollTimerRef.current = timer;
+    };
+    let timer = setTimeout(poll, 3000);
+    pollTimerRef.current = timer;
   };
 
   // Primary Action: Generate Spokesperson Video
   const handleGenerate = async () => {
     if (!canGenerate) return;
-    if (!avatarAssetId) {
+    if (!selectedAvatar) {
       setError("Please select or upload an avatar portrait first.");
       return;
     }
@@ -666,7 +687,7 @@ export function SpokespersonStudio({
       setError("Please enter a speech script for the spokesperson.");
       return;
     }
-    if (audioMode === "AUDIO_ASSET" && !drivingAudioId) {
+    if (audioMode === "AUDIO_ASSET" && !selectedAudioTrack) {
       setError("Please choose or upload a driving audio track.");
       return;
     }
@@ -703,21 +724,22 @@ export function SpokespersonStudio({
     );
 
     try {
-      const voiceIdempotencyKey = crypto.randomUUID();
+      const voiceRequest = {
+        organizationId,
+        projectId: projectId || undefined,
+        modelId: voiceModel.id,
+        priceVersionId: voiceModel.priceVersionId,
+        text: scriptText.trim(),
+        voiceKey: selectedVoiceKey,
+        speechRate,
+        format: "mp3",
+      };
+      const attempt = mediaAttempt(speechAttempt.current, voiceRequest);
+      speechAttempt.current = attempt;
       const voiceRes = await fetch("/api/generations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          organizationId,
-          projectId: projectId || undefined,
-          modelId: voiceModel.id,
-          priceVersionId: voiceModel.priceVersionId,
-          idempotencyKey: voiceIdempotencyKey,
-          text: scriptText.trim(),
-          voiceKey: selectedVoiceKey,
-          speechRate,
-          format: "mp3",
-        }),
+        body: JSON.stringify({ ...voiceRequest, idempotencyKey: attempt.key }),
       });
 
       const voiceBody = await voiceRes.json();
@@ -725,22 +747,25 @@ export function SpokespersonStudio({
         throw new Error(voiceBody.error ?? "Failed to synthesize voice track.");
       }
 
+      setActiveJobId(voiceBody.jobId);
+      announceGenerationStarted(organizationId, voiceBody.jobId);
       // Poll until voice job completes to obtain the generated Audio Asset ID
       let createdAudioAssetId: string | null = null;
       for (let i = 0; i < 60; i++) {
         await new Promise((r) => setTimeout(r, 2000));
-        const checkRes = await fetch(
-          `/api/generation-jobs/${encodeURIComponent(voiceBody.jobId)}?organizationId=${encodeURIComponent(organizationId)}`,
+        const job = await readMediaJob(organizationId, voiceBody.jobId).catch(
+          () => null,
         );
-        if (checkRes.ok) {
-          const checkJob = await checkRes.json();
-          if (checkJob.status === "SUCCEEDED" && checkJob.assets?.[0]?.id) {
-            createdAudioAssetId = checkJob.assets[0].id;
-            break;
-          }
-          if (checkJob.status === "FAILED") {
-            throw new Error(checkJob.errorMessage ?? "Voice synthesis failed.");
-          }
+        if (!job) continue;
+        const result = mediaJobResult(job, "driving-audio");
+        if (result.error) {
+          if (job.status === "FAILED" || job.status === "CANCELLED")
+            speechAttempt.current = null;
+          throw new Error(result.error);
+        }
+        if (result.assetId) {
+          createdAudioAssetId = result.assetId;
+          break;
         }
       }
 
@@ -1352,8 +1377,8 @@ export function SpokespersonStudio({
                 </p>
               ) : !creditBreakdown.hasEnoughBalance ? (
                 <p className="text-xs font-medium text-destructive">
-                  Insufficient balance ({creditBreakdown.balance} available).
-                  Please top up your wallet.
+                  Insufficient balance ({String(creditBreakdown.balance)}{" "}
+                  available). Please top up your wallet.
                 </p>
               ) : null}
 

@@ -1,3 +1,4 @@
+import { SPEECH_MODEL_ID } from "@aiwa/providers";
 import { db } from "@aiwa/db";
 import { QUICK_CREATE_PREFERRED_PROVIDER_MODEL_IDS } from "../quick-create-model";
 import { capabilityValues } from "../studio-model-capabilities";
@@ -35,6 +36,7 @@ export async function findCompatibleAlternativeModel(
     where: {
       mediaKind,
       provider: "BYTEPLUS",
+      ...(mediaKind === "VOICE" ? { providerModelId: SPEECH_MODEL_ID } : {}),
       enabled: true,
       priceVersions: {
         some: {

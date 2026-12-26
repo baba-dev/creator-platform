@@ -1823,7 +1823,14 @@ export async function processVoiceJob(
         SEED_AUDIO_NATIVE_MAX_SECONDS * SEED_AUDIO_LONG_FORM_MAX_SEGMENTS
     ) {
       originalDurationSeconds = rawOriginalDuration;
-      playbackDurationSeconds ??= rawOriginalDuration;
+      const playback = rawUsage?.durationSeconds;
+      playbackDurationSeconds ??=
+        typeof playback === "number" &&
+        Number.isFinite(playback) &&
+        playback > 0 &&
+        playback <= SEED_AUDIO_NATIVE_MAX_SECONDS
+          ? playback
+          : rawOriginalDuration;
     }
     const rawSubtitle = rawUsage?.subtitle;
     if (
@@ -2028,6 +2035,18 @@ async function finalizeVoiceJob(
     if (current.status !== "PROCESSING") return;
     const payload = current.requestPayload as Record<string, unknown>;
     const seedAudio = payload.task === "seed-audio";
+    if (seedAudio && originalDurationSeconds === undefined) {
+      await tx.generationJob.update({
+        where: { id },
+        data: {
+          status: "MANUAL_REVIEW",
+          errorCode: "AUDIO_USAGE_MISSING",
+          errorMessage:
+            "Billable audio duration is unavailable. Credits remain reserved for review.",
+        },
+      });
+      return;
+    }
     const actualSeconds =
       seedAudio && originalDurationSeconds !== undefined
         ? Math.ceil(originalDurationSeconds)

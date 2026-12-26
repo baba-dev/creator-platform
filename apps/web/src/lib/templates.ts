@@ -1,3 +1,4 @@
+import { SPEECH_MODEL_ID } from "@aiwa/providers";
 import type { MediaKind, Prisma } from "@aiwa/db";
 import {
   templateDefaultInputSchema,
@@ -107,13 +108,18 @@ function capability(capabilities: Prisma.JsonValue, key: string): boolean {
 }
 
 export function modelSupportsTemplate(
-  model: { mediaKind: MediaKind; capabilities: Prisma.JsonValue },
+  model: {
+    mediaKind: MediaKind;
+    providerModelId?: string;
+    capabilities: Prisma.JsonValue;
+  },
   mediaKind: "IMAGE" | "VIDEO" | "VOICE",
   defaults: TemplateDefaults,
   referenceCount = 0,
 ): boolean {
   if (model.mediaKind !== mediaKind) return false;
-  if (mediaKind === "VOICE") return true;
+  if (mediaKind === "VOICE")
+    return model.providerModelId === SPEECH_MODEL_ID && referenceCount === 0;
 
   const capabilityRecord =
     model.capabilities &&
@@ -132,15 +138,27 @@ export function modelSupportsTemplate(
     !capability(model.capabilities, `resolution:${defaults.resolution}`)
   )
     return false;
-  if (
-    mediaKind === "VIDEO" &&
-    defaults.durationSeconds &&
-    !capability(
-      model.capabilities,
-      `durationSeconds:${defaults.durationSeconds}`,
+  if (mediaKind === "VIDEO") {
+    if (
+      capabilityRecord.talkingAvatar === true ||
+      model.providerModelId === "omnihuman-1.5"
     )
-  )
-    return false;
+      return false;
+    if (defaults.durationSeconds !== undefined) {
+      const { minimumDurationSeconds: min, maximumDurationSeconds: max } =
+        capabilityRecord;
+      if (typeof min === "number" && typeof max === "number") {
+        if (defaults.durationSeconds < min || defaults.durationSeconds > max)
+          return false;
+      } else if (
+        !capability(
+          model.capabilities,
+          `durationSeconds:${defaults.durationSeconds}`,
+        )
+      )
+        return false;
+    }
+  }
   if (
     mediaKind === "VIDEO" &&
     defaults.generateAudio &&

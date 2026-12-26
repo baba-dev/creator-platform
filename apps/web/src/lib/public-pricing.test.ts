@@ -98,6 +98,19 @@ describe("public customer pricing safety", () => {
     }
   });
 
+  it("places prompt reasoning in Chat & reasoning", () => {
+    expect(
+      publicModelItem({
+        ...model,
+        mediaKind: "REASONING",
+        provider: "NVIDIA",
+        capabilities: { "task:prompt-enhancement": true },
+        priceVersions: [
+          { ...snapshot, pricingDimension: "REQUEST", usageRates: null },
+        ],
+      }),
+    ).toMatchObject({ category: "chat", availableIn: ["Prompt Enhance"] });
+  });
   it("keeps dedicated audio in its own section without promising a fixed quote", () => {
     const audio = publicModelItem({
       ...model,

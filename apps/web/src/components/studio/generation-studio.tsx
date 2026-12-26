@@ -32,6 +32,7 @@ import { Tape } from "@/components/ui/sketch";
 import type { StudioModelOption } from "@/components/studio/studio-model-select";
 import { usePromptEnhancementModel } from "@/lib/use-prompt-enhancement-model";
 import { announceGenerationStarted } from "@/lib/generation-activity";
+import { SPEECH_MODEL_ID } from "@aiwa/providers";
 import { selectQuickCreateModel } from "@/lib/quick-create-model";
 import {
   capabilityValues,
@@ -281,7 +282,12 @@ export function GenerationStudio({
   } | null>(null);
 
   const modelsForMode = useMemo(
-    () => data?.models.filter((m) => m.mediaKind === activeMode) ?? [],
+    () =>
+      data?.models.filter(
+        (m) =>
+          m.mediaKind === activeMode &&
+          (activeMode !== "VOICE" || m.providerModelId === SPEECH_MODEL_ID),
+      ) ?? [],
     [data?.models, activeMode],
   );
 
@@ -564,7 +570,11 @@ export function GenerationStudio({
       setActiveMode(mode);
       setError(null);
       const nextModels =
-        data?.models.filter((candidate) => candidate.mediaKind === mode) ?? [];
+        data?.models.filter(
+          (candidate) =>
+            candidate.mediaKind === mode &&
+            (mode !== "VOICE" || candidate.providerModelId === SPEECH_MODEL_ID),
+        ) ?? [];
       const nextModel =
         variant === "quick"
           ? selectQuickCreateModel(nextModels, mode)

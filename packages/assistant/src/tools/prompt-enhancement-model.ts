@@ -41,15 +41,14 @@ async function availableModels() {
   return rows
     .filter((row) => {
       const price = row.priceVersions[0];
-      if (!price) return false;
+      if (!price || row.provider === "BYTEPLUS") return false;
       if (price.pricingDimension !== "REQUEST") {
-        if (price.pricingDimension !== "TOKEN") return false;
-        if (price.usageRates != null) {
-          try {
-            parseTextUsageRatesForProvider(price.usageRates, row.provider);
-          } catch {
-            return false;
-          }
+        if (price.pricingDimension !== "TOKEN" || price.usageRates == null)
+          return false;
+        try {
+          parseTextUsageRatesForProvider(price.usageRates, row.provider);
+        } catch {
+          return false;
         }
       }
       const capabilities =

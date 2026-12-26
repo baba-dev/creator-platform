@@ -1,4 +1,5 @@
 "use client";
+import { mediaAttempt } from "@/lib/media-job-client";
 
 import {
   CreativeLocaleButton,
@@ -6,7 +7,7 @@ import {
 } from "@/components/studio/creative-locale-selector";
 import { sortVoicesForLocale, voiceLocaleMatch } from "@aiwa/generation/locale";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { Route } from "next";
@@ -428,6 +429,9 @@ export function SeedAudioStudio({
   const referenceReady = mode !== "MATCH" || activeAudioReferenceCount > 0;
   const imageReady = mode !== "IMAGE" || Boolean(imageId);
 
+  const submissionAttempt = useRef<ReturnType<typeof mediaAttempt> | null>(
+    null,
+  );
   const quoteRequest = useMemo(
     () => ({
       organizationId,
@@ -581,48 +585,56 @@ export function SeedAudioStudio({
     setBusy(true);
     setMessage(null);
     try {
+      const submission = {
+        organizationId,
+        modelId: model.id,
+        task: "seed-audio",
+        localeIntent,
+        longForm: mode === "LONG",
+        workflow: mode,
+        sourceText: script.trim(),
+        directorPreset,
+        language,
+        parentGenerationId: initialTake?.parentGenerationId || undefined,
+        textPrompt: providerPrompt,
+        estimatedDurationSeconds: duration,
+        referenceAudioAssetIds:
+          mode === "MATCH" && referenceMode === "CLIPS" ? audioIds : [],
+        referenceVoiceKeys:
+          mode === "LONG"
+            ? referenceVoiceKeys.slice(0, 1)
+            : mode === "MATCH" && referenceMode === "VOICES"
+              ? referenceVoiceKeys
+              : [],
+        referenceImageAssetId:
+          mode === "IMAGE" ? imageId || undefined : undefined,
+        priceVersionId: model.priceVersionId,
+        format,
+        sampleRate,
+        speechRate,
+        loudnessRate,
+        pitch,
+        enableSubtitles: subtitles,
+        watermark: false,
+      };
+      const attempt = mediaAttempt(submissionAttempt.current, submission);
+      submissionAttempt.current = attempt;
       const response = await fetch("/api/generations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          organizationId,
-          modelId: model.id,
-          task: "seed-audio",
-          localeIntent,
-          longForm: mode === "LONG",
-          workflow: mode,
-          sourceText: script.trim(),
-          directorPreset,
-          language,
-          parentGenerationId: initialTake?.parentGenerationId || undefined,
-          textPrompt: providerPrompt,
-          estimatedDurationSeconds: duration,
-          referenceAudioAssetIds:
-            mode === "MATCH" && referenceMode === "CLIPS" ? audioIds : [],
-          referenceVoiceKeys:
-            mode === "LONG"
-              ? referenceVoiceKeys.slice(0, 1)
-              : mode === "MATCH" && referenceMode === "VOICES"
-                ? referenceVoiceKeys
-                : [],
-          referenceImageAssetId:
-            mode === "IMAGE" ? imageId || undefined : undefined,
-          priceVersionId: model.priceVersionId,
+          ...submission,
           quoteToken: activeQuote.quoteToken,
-          idempotencyKey: crypto.randomUUID(),
-          format,
-          sampleRate,
-          speechRate,
-          loudnessRate,
-          pitch,
-          enableSubtitles: subtitles,
-          watermark: false,
+          idempotencyKey: attempt.key,
         }),
       });
       const data = await response.json();
       if (!response.ok)
         throw new Error(data.error ?? "Audio generation could not start.");
-      setLastJobId(typeof data.jobId === "string" ? data.jobId : null);
+      if (typeof data.jobId !== "string" || !data.jobId)
+        throw new Error("Could not confirm audio submission. Check History.");
+      submissionAttempt.current = null;
+      setLastJobId(data.jobId);
       setMessage(
         "Seed Audio is generating in the background. The result will be stored in your asset library.",
       );

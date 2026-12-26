@@ -1,3 +1,4 @@
+import { supportsSpeechPrice } from "@aiwa/providers";
 import { createHash } from "node:crypto";
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { defaultAssetName, reserveAssetStorage } from "@aiwa/assets";
@@ -1908,6 +1909,12 @@ export async function createVoiceJob(userId: string, raw: unknown) {
           "Model or price changed. Refresh the Studio and try again.",
           409,
         );
+      if (!supportsSpeechPrice(model.providerModelId, price.pricingDimension)) {
+        throw new GenerationError(
+          "Choose a speech synthesis model with active speech pricing.",
+          409,
+        );
+      }
       if (!presetVoice.supportedModels.includes(model.providerModelId)) {
         throw new GenerationError(
           "Selected voice is not compatible with this model.",

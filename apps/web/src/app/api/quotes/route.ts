@@ -99,7 +99,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   const now = new Date();
-  const model = await db.providerModel.findFirst({
+  const candidates = await db.providerModel.findMany({
+    take: 2,
     where: {
       OR: [{ id: modelId }, { providerModelId: modelId }],
       enabled: true,
@@ -116,6 +117,14 @@ export async function POST(request: Request): Promise<NextResponse> {
     },
   });
 
+  const model =
+    candidates.find((candidate) => candidate.id === modelId) ??
+    (candidates.length === 1 ? candidates[0] : undefined);
+  if (!model && candidates.length > 1)
+    return NextResponse.json(
+      { error: "Select the exact provider model before quoting." },
+      { status: 409 },
+    );
   if (!model) {
     return NextResponse.json(
       { error: "Model not found or disabled." },

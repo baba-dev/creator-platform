@@ -1084,6 +1084,41 @@ describe("BytePlus provider adapter", () => {
     });
   });
 
+  it.each([
+    [{ code: 0, audio: "YQ==" }, true],
+    [{ code: 23 }, false],
+  ])(
+    "distinguishes missing Seed Audio usage from an explicit rejection",
+    async (body, retryable) => {
+      const provider = createBytePlusProvider({
+        ...validConfig,
+        speechApiKey: "fixture",
+        fetch: vi.fn().mockResolvedValue(Response.json(body)),
+      });
+      await expect(
+        provider.submit({
+          idempotencyKey: "audio-test",
+          modelId: "seed-audio-1.0",
+          mediaKind: "voice",
+          input: {
+            task: "seed-audio",
+            textPrompt: "A simple voiceover.",
+            format: "wav",
+            sampleRate: 48000,
+            speechRate: 1,
+            loudnessRate: 1,
+            pitch: 0,
+            enableSubtitles: true,
+            watermark: false,
+          },
+        }),
+      ).rejects.toMatchObject({
+        retryable,
+        code: retryable ? "INVALID_PROVIDER_RESPONSE" : "PROVIDER_REJECTED",
+      });
+    },
+  );
+
   it("submits Seed Audio with bounded reference-audio URLs and returns billable duration", async () => {
     const audio = Buffer.from("seed-audio-output").toString("base64");
     const fetchMock = vi.fn().mockResolvedValue(

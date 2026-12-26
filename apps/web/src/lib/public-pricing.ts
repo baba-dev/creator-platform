@@ -116,7 +116,7 @@ function categoryFor(
   id: string,
   tasks: readonly StudioTask[],
 ): PricingCategory {
-  if (kind === "TEXT") return "chat";
+  if (kind === "TEXT" || kind === "REASONING") return "chat";
   if (kind === "IMAGE") return "image";
   if (kind === "VIDEO")
     return /omnihuman|dreamactor|avatar/i.test(id) ? "avatar" : "video";
@@ -178,13 +178,14 @@ export function publicModelItem(row: {
     if (task === "prompt-enhancement")
       return (
         price.pricingDimension === "REQUEST" ||
-        price.pricingDimension === "TOKEN"
+        (price.pricingDimension === "TOKEN" && price.usageRates != null)
       );
     return true;
   });
   const dedicatedAudio =
     row.mediaKind === "VOICE" &&
     /seed[-_.]?audio/i.test(row.providerModelId) &&
+    price.pricingDimension === "SECOND" &&
     descriptor.capabilities.audioGeneration === true;
   if (tasks.length === 0 && !dedicatedAudio) return null;
   const category = categoryFor(row.mediaKind, row.providerModelId, tasks);

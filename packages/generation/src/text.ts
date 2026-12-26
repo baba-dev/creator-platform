@@ -603,6 +603,15 @@ export async function recoverReservedTextJobs(): Promise<void> {
   });
 }
 
+export async function failUnconfiguredTextJob(id: string) {
+  return failTextJob(
+    id,
+    "QUEUED",
+    "The text provider is unavailable.",
+    "PROVIDER_NOT_CONFIGURED",
+  );
+}
+
 async function failTextJob(
   id: string,
   expectedStatus: "QUEUED" | "SUBMITTED",

@@ -60,3 +60,15 @@ describe("Quick Create model selection", () => {
     expect(selected).toBeUndefined();
   });
 });
+
+it("does not fall back from TTS to Seed Audio or transcription", () => {
+  expect(
+    selectQuickCreateModel(
+      [
+        { providerModelId: "seed-audio-1.0" },
+        { providerModelId: "whisper-large-v3-turbo" },
+      ],
+      "VOICE",
+    ),
+  ).toBeUndefined();
+});

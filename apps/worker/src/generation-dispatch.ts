@@ -1,3 +1,25 @@
+import {
+  getProviderRuntimeReadiness,
+  type ProviderEnvironment,
+} from "@aiwa/providers";
+
+export function missingSubmissionProvider(
+  job: {
+    status: string;
+    providerModel: {
+      provider: string;
+      mediaKind: string;
+      providerModelId: string;
+    };
+  },
+  environment: ProviderEnvironment = process.env,
+) {
+  return (
+    job.status === "QUEUED" &&
+    !getProviderRuntimeReadiness(job.providerModel, environment).configured
+  );
+}
+
 /**
  * Interleave jobs across organizations while preserving every job selected by
  * the database scan. Fairness is ordering, not admission: dropping rows after

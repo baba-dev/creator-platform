@@ -20,6 +20,7 @@ import { assetJobOptions, retainFailedAssetJob } from "./asset-dispatch";
 import { parseServerEnv } from "@aiwa/config";
 import { db, type Prisma } from "@aiwa/db";
 import {
+  failJob,
   processImageJob,
   processVideoPollJob,
   processVideoSubmitJob,
@@ -28,6 +29,7 @@ import {
 import {
   createVoiceJob,
   DEFAULT_PRESET_VOICE_KEY,
+  failUnconfiguredTextJob,
   processTextJob,
   recoverReservedTextJobs,
   processTranscriptionJob,
@@ -68,6 +70,7 @@ import { failVideoRender, processVideoRender } from "./video-renders";
 import { processReasoningJob } from "./reasoning";
 import { reapExpiredRecoveryJobs } from "./reaper";
 import {
+  missingSubmissionProvider,
   applyTenantFairness,
   interleaveGenerationWork,
 } from "./generation-dispatch";
@@ -1007,15 +1010,11 @@ const reasoningProviders = {
   GEMINI: geminiProvider ?? undefined,
   CLOUDFLARE: cloudflareProvider ?? undefined,
 };
-const hasReasoningProvider = Boolean(
-  nvidiaProvider || groqProvider || geminiProvider || cloudflareProvider,
-);
-
 const reasoningWorker = createWorker(
   "reasoning",
   async (job) => {
-    if (!hasReasoningProvider)
-      throw new Error("Reasoning provider is not configured");
+    // Let the processor record a definitive configuration failure on the
+    // durable job even if the last reasoning credential was removed.
     await processReasoningJob(job, reasoningProviders);
   },
   { connection: redis, prefix: "aiwa", concurrency: 2 },
@@ -1216,7 +1215,9 @@ async function dispatchGeneration() {
         status: true,
         organizationId: true,
         requestPayload: true,
-        providerModel: { select: { mediaKind: true } },
+        providerModel: {
+          select: { mediaKind: true, provider: true, providerModelId: true },
+        },
       },
       orderBy: { id: "asc" },
       take: GENERATION_BATCH_SIZE,
@@ -1239,7 +1240,13 @@ async function dispatchGeneration() {
             status: true,
             organizationId: true,
             requestPayload: true,
-            providerModel: { select: { mediaKind: true } },
+            providerModel: {
+              select: {
+                mediaKind: true,
+                provider: true,
+                providerModelId: true,
+              },
+            },
           },
           orderBy: { id: "asc" },
           take: GENERATION_BATCH_SIZE,
@@ -1279,7 +1286,9 @@ async function dispatchGeneration() {
         status: true,
         organizationId: true,
         requestPayload: true,
-        providerModel: { select: { mediaKind: true } },
+        providerModel: {
+          select: { mediaKind: true, provider: true, providerModelId: true },
+        },
       },
       orderBy: { id: "asc" },
       take: GENERATION_BATCH_SIZE,
@@ -1301,7 +1310,13 @@ async function dispatchGeneration() {
             status: true,
             organizationId: true,
             requestPayload: true,
-            providerModel: { select: { mediaKind: true } },
+            providerModel: {
+              select: {
+                mediaKind: true,
+                provider: true,
+                providerModelId: true,
+              },
+            },
           },
           orderBy: { id: "asc" },
           take: GENERATION_BATCH_SIZE,
@@ -1328,6 +1343,19 @@ async function dispatchGeneration() {
         else continue;
       }
       const mediaKind = job.providerModel.mediaKind;
+      // A missing adapter cannot consume a new job. Use the existing row-locked
+      // failure paths, which recheck QUEUED and preserve any in-flight charge.
+      if (missingSubmissionProvider(job)) {
+        if (mediaKind === "TEXT") await failUnconfiguredTextJob(job.id);
+        else
+          await failJob(
+            job.id,
+            "Generation provider is unavailable. Credits released.",
+            "QUEUED",
+            "PROVIDER_NOT_CONFIGURED",
+          );
+        continue;
+      }
       let jobName: string;
       if (mediaKind === "VIDEO") {
         jobName = job.status === "QUEUED" ? "video-submit" : "video-poll";
@@ -1373,13 +1401,7 @@ async function dispatchGeneration() {
 
 let reasoningDispatching = false;
 async function dispatchReasoning() {
-  if (
-    isShuttingDown ||
-    reasoningDispatching ||
-    !hasReasoningProvider ||
-    !reasoningQueue
-  )
-    return;
+  if (isShuttingDown || reasoningDispatching || !reasoningQueue) return;
   reasoningDispatching = true;
   try {
     // A PROCESSING row left behind by a worker crash has an unknown provider

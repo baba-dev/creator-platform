@@ -1823,14 +1823,18 @@ export function createBytePlusProvider(
                   .optional(),
               })
               .safeParse(data);
-            if (
-              !parsed.success ||
-              (parsed.data.code !== undefined && parsed.data.code !== 0)
-            )
+            const status = z.object({ code: z.number() }).safeParse(data);
+            if (status.success && status.data.code !== 0)
               throw new ProviderRequestError(
                 "BytePlus Seed Audio generation failed",
                 false,
                 { code: "PROVIDER_REJECTED" },
+              );
+            if (!parsed.success)
+              throw new ProviderRequestError(
+                "BytePlus returned incomplete Seed Audio output or usage",
+                true,
+                { code: "INVALID_PROVIDER_RESPONSE" },
               );
             const requestId = providerIdentifierSchema.safeParse(
               response.headers?.get("x-tt-logid"),

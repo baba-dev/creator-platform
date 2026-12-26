@@ -1,3 +1,4 @@
+import { SPEECH_MODEL_ID } from "@aiwa/providers";
 export type QuickCreateMediaKind = "IMAGE" | "VIDEO" | "VOICE";
 
 type QuickCreateModelLike = {
@@ -18,13 +19,14 @@ export const QUICK_CREATE_PREFERRED_PROVIDER_MODEL_IDS = {
     "dreamina-seedance-2-0-260128",
     "dreamina-seedance-2-5-260628",
   ],
-  VOICE: ["seed-tts-2.0"],
+  VOICE: [SPEECH_MODEL_ID],
 } as const satisfies Record<QuickCreateMediaKind, readonly string[]>;
 
 function isQuickCreateCompatible(
   model: QuickCreateModelLike,
   mediaKind: QuickCreateMediaKind,
 ): boolean {
+  if (mediaKind === "VOICE") return model.providerModelId === SPEECH_MODEL_ID;
   if (mediaKind !== "VIDEO") return true;
 
   // Quick Create has no source-upload controls, so source-only talking-avatar

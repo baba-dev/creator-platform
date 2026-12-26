@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   budget: vi.fn(),
   db: {
     membership: { findUnique: vi.fn() },
-    providerModel: { findFirst: vi.fn() },
+    providerModel: { findMany: vi.fn() },
     wallet: { findUnique: vi.fn() },
     asset: { findFirst: vi.fn(), findMany: vi.fn() },
   },
@@ -66,7 +66,7 @@ beforeEach(() => {
     role: "ORGANIZATION_OWNER",
     organization: { status: "ACTIVE" },
   });
-  mocks.db.providerModel.findFirst.mockResolvedValue(model);
+  mocks.db.providerModel.findMany.mockResolvedValue([model]);
   mocks.db.wallet.findUnique.mockResolvedValue({ balanceCache: 10000n });
   mocks.budget.mockResolvedValue({
     monthlyCapCredits: null,
@@ -96,27 +96,29 @@ describe("authoritative quote API", () => {
   it.each(["720p", "1080p"])(
     "reports OmniHuman billable seconds at %s using trusted audio duration",
     async (resolution) => {
-      mocks.db.providerModel.findFirst.mockResolvedValue({
-        ...model,
-        mediaKind: "VIDEO",
-        providerModelId: "omnihuman-1.5",
-        capabilities: {
-          talkingAvatar: true,
-          avatarImage: true,
-          audioInput: true,
-          "resolution:720p": true,
-          "resolution:1080p": true,
-          "aspectRatio:adaptive": true,
-        },
-        priceVersions: [
-          {
-            ...price,
-            pricingDimension: "SECOND",
-            providerCostMicroUsd: 120000n,
-            targetMarginBps: 2000,
+      mocks.db.providerModel.findMany.mockResolvedValue([
+        {
+          ...model,
+          mediaKind: "VIDEO",
+          providerModelId: "omnihuman-1.5",
+          capabilities: {
+            talkingAvatar: true,
+            avatarImage: true,
+            audioInput: true,
+            "resolution:720p": true,
+            "resolution:1080p": true,
+            "aspectRatio:adaptive": true,
           },
-        ],
-      });
+          priceVersions: [
+            {
+              ...price,
+              pricingDimension: "SECOND",
+              providerCostMicroUsd: 120000n,
+              targetMarginBps: 2000,
+            },
+          ],
+        },
+      ]);
       const avatar = "c12345678901234567891";
       const audio = "c12345678901234567892";
       mocks.db.asset.findMany.mockResolvedValue([
@@ -176,35 +178,37 @@ describe("authoritative quote API", () => {
     expect(body.quote.providerCostMicroUsd).toBe("31500");
   });
   it("separates video estimates from holds and uses the hold for spending limits", async () => {
-    mocks.db.providerModel.findFirst.mockResolvedValue({
-      ...model,
-      mediaKind: "VIDEO",
-      providerModelId: "dreamina-seedance-2-5-260628",
-      capabilities: {
-        "resolution:720p": true,
-        "aspectRatio:16:9": true,
-        "durationSeconds:5": true,
-        generateAudio: true,
-        returnLastFrame: true,
-      },
-      priceVersions: [
-        {
-          ...price,
-          pricingDimension: "TOKEN",
-          unitQuantity: 1000,
-          usageRates: {
-            estimator: "byteplus-video-v1",
-            rates: [
-              {
-                resolution: "720p",
-                workflow: "GENERATE",
-                microUsdPerThousandTokens: "10700",
-              },
-            ],
-          },
+    mocks.db.providerModel.findMany.mockResolvedValue([
+      {
+        ...model,
+        mediaKind: "VIDEO",
+        providerModelId: "dreamina-seedance-2-5-260628",
+        capabilities: {
+          "resolution:720p": true,
+          "aspectRatio:16:9": true,
+          "durationSeconds:5": true,
+          generateAudio: true,
+          returnLastFrame: true,
         },
-      ],
-    });
+        priceVersions: [
+          {
+            ...price,
+            pricingDimension: "TOKEN",
+            unitQuantity: 1000,
+            usageRates: {
+              estimator: "byteplus-video-v1",
+              rates: [
+                {
+                  resolution: "720p",
+                  workflow: "GENERATE",
+                  microUsdPerThousandTokens: "10700",
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ]);
     const response = await POST(
       request({ resolution: "720p", aspectRatio: "16:9", durationSeconds: 5 }),
     );
@@ -221,35 +225,37 @@ describe("authoritative quote API", () => {
     );
   });
   it("reports text-token-v1 for external text quotes without BytePlus labeling", async () => {
-    mocks.db.providerModel.findFirst.mockResolvedValue({
-      ...model,
-      provider: "GROQ",
-      mediaKind: "TEXT",
-      providerModelId: "openai/gpt-oss-20b",
-      displayName: "GPT-OSS 20B",
-      capabilities: {
-        contextWindow: 131072,
-        scriptwriting: true,
-      },
-      priceVersions: [
-        {
-          ...price,
-          providerCostMicroUsd: 2000n,
-          pricingDimension: "TOKEN",
-          unitQuantity: 1000,
-          usageRates: {
-            estimator: "text-token-v1",
-            tiers: [
-              {
-                maxPromptTokens: 131072,
-                inputMicroUsdPerMillionTokens: "1000000",
-                outputMicroUsdPerMillionTokens: "2000000",
-              },
-            ],
-          },
+    mocks.db.providerModel.findMany.mockResolvedValue([
+      {
+        ...model,
+        provider: "GROQ",
+        mediaKind: "TEXT",
+        providerModelId: "openai/gpt-oss-20b",
+        displayName: "GPT-OSS 20B",
+        capabilities: {
+          contextWindow: 131072,
+          scriptwriting: true,
         },
-      ],
-    });
+        priceVersions: [
+          {
+            ...price,
+            providerCostMicroUsd: 2000n,
+            pricingDimension: "TOKEN",
+            unitQuantity: 1000,
+            usageRates: {
+              estimator: "text-token-v1",
+              tiers: [
+                {
+                  maxPromptTokens: 131072,
+                  inputMicroUsdPerMillionTokens: "1000000",
+                  outputMicroUsdPerMillionTokens: "2000000",
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ]);
     const response = await POST(request({ text: "abcd", units: 1000 }));
     expect(response.status).toBe(200);
     const body = await response.json();
@@ -268,4 +274,41 @@ describe("authoritative quote API", () => {
     mocks.db.membership.findUnique.mockResolvedValue(null);
     expect((await POST(request())).status).toBe(404);
   });
+});
+
+it.each([
+  ["seed-audio-1.0", "SECOND"],
+  ["seed-tts-2.0", "SECOND"],
+  ["whisper-large-v3-turbo", "REQUEST"],
+])(
+  "refuses a plain speech quote for %s with %s pricing",
+  async (providerModelId, pricingDimension) => {
+    mocks.db.providerModel.findMany.mockResolvedValue([
+      {
+        ...model,
+        mediaKind: "VOICE",
+        providerModelId,
+        priceVersions: [{ ...price, pricingDimension }],
+      },
+    ]);
+    expect((await POST(request({ text: "A short audition" }))).status).toBe(
+      409,
+    );
+    expect(mocks.budget).not.toHaveBeenCalled();
+  },
+);
+
+it("does not choose between two providers with the same upstream ID", async () => {
+  mocks.db.providerModel.findMany.mockResolvedValue(
+    ["NVIDIA", "GROQ"].map((provider) => ({
+      ...model,
+      id: provider,
+      provider,
+      providerModelId: "openai/gpt-oss-20b",
+    })),
+  );
+  expect((await POST(request({ modelId: "openai/gpt-oss-20b" }))).status).toBe(
+    409,
+  );
+  expect(mocks.budget).not.toHaveBeenCalled();
 });

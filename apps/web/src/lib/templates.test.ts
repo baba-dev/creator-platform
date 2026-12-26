@@ -212,3 +212,43 @@ describe("generation templates", () => {
     ).toBe(false);
   });
 });
+
+it("matches current Seedance ranges and excludes source-only avatars and audio generation from plain templates", () => {
+  const model = {
+    mediaKind: "VIDEO" as const,
+    capabilities: { minimumDurationSeconds: 4, maximumDurationSeconds: 15 },
+  };
+  for (const durationSeconds of [4, 10, 15])
+    expect(modelSupportsTemplate(model, "VIDEO", { durationSeconds })).toBe(
+      true,
+    );
+  for (const durationSeconds of [3, 16])
+    expect(modelSupportsTemplate(model, "VIDEO", { durationSeconds })).toBe(
+      false,
+    );
+  expect(
+    modelSupportsTemplate(
+      { ...model, providerModelId: "omnihuman-1.5" },
+      "VIDEO",
+      {},
+    ),
+  ).toBe(false);
+  expect(
+    modelSupportsTemplate(
+      {
+        mediaKind: "VOICE",
+        providerModelId: "seed-audio-1.0",
+        capabilities: {},
+      },
+      "VOICE",
+      {},
+    ),
+  ).toBe(false);
+  expect(
+    modelSupportsTemplate(
+      { mediaKind: "VOICE", providerModelId: "seed-tts-2.0", capabilities: {} },
+      "VOICE",
+      {},
+    ),
+  ).toBe(true);
+});

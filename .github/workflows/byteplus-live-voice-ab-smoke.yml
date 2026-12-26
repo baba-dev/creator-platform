@@ -27,7 +27,6 @@ jobs:
       BYTEPLUS_SPEECH_BASE_URL: ${{ vars.BYTEPLUS_SPEECH_BASE_URL }}
       BYTEPLUS_REGION: ap-southeast-1
       BYTEPLUS_LIVE_SMOKE_ACK: ${{ inputs.billing_acknowledgement }}
-      BYTEPLUS_SMOKE_OUTPUT_DIR: ${{ runner.temp }}/byteplus-voice-ab
 
     steps:
       - name: Verify explicit billing acknowledgement
@@ -60,6 +59,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Generate legacy and production comparison audio
+        env:
+          BYTEPLUS_SMOKE_OUTPUT_DIR: ${{ runner.temp }}/byteplus-voice-ab
         run: pnpm --filter @aiwa/worker smoke:byteplus:voice:ab
 
       - name: Upload A/B listening samples

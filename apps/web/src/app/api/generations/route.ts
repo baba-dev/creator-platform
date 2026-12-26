@@ -1,3 +1,4 @@
+import { supportsSpeechPrice } from "@aiwa/providers";
 import { db } from "@aiwa/db";
 import {
   createImageJob,
@@ -245,6 +246,15 @@ export async function GET(request: Request) {
               : m.providerModelId === "omnihuman-1.5"
                 ? visionConfigured
                 : mediaConfigured;
+          const price = m.priceVersions[0];
+          if (
+            m.mediaKind === "VOICE" &&
+            price &&
+            !(m.providerModelId === "seed-audio-1.0"
+              ? price.pricingDimension === "SECOND"
+              : supportsSpeechPrice(m.providerModelId, price.pricingDimension))
+          )
+            return [];
           return configuredForModel && m.priceVersions[0]
             ? [
                 {

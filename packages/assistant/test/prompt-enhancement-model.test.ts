@@ -71,6 +71,19 @@ describe("Pixel Prompt Enhance model selection", () => {
     mocks.deleteMany.mockResolvedValue({ count: 1 });
   });
 
+  it("excludes token models without rates and providers without a reasoning adapter", async () => {
+    mocks.list.mockResolvedValue([
+      models[0],
+      {
+        ...models[1],
+        priceVersions: [{ pricingDimension: "TOKEN", usageRates: null }],
+      },
+      { ...models[1], provider: "BYTEPLUS" },
+    ]);
+    const result = await getPromptEnhancementModelTool.execute({}, ctx);
+    expect(result).toMatchObject({ models: [{ id: "a" }] });
+  });
+
   it("shows the live eligible models and preference", async () => {
     mocks.preference.mockResolvedValue({ modelId: "b" });
     const result = (await getPromptEnhancementModelTool.execute({}, ctx)) as {

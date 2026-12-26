@@ -31,7 +31,7 @@
     "bullmq": "6.3.5",
     "ioredis": "^5.8.1",
     "sharp": "0.35.4",
-    "zod": "^4.6.4"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "tsup": "^8.5.0",

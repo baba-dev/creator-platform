@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@aiwa/db": "workspace:*",
-    "zod": "^4.6.4",
+    "zod": "^4.6.6",
     "@aiwa/authz": "workspace:*"
   },
   "devDependencies": {

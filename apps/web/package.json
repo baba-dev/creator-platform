@@ -47,7 +47,7 @@
     "react-dom": "19.3.0",
     "react-easy-crop": "6.2.3",
     "sharp": "0.35.4",
-    "zod": "^4.1.12"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.3",

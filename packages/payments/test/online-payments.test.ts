@@ -50,7 +50,9 @@ function fixture(mode: "test" | "live" = "live") {
   const signatures = new Set<string>();
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    ledgerEntry: { findFirst: vi.fn().mockResolvedValue(null) },
     onlinePayment: {
+      findFirst: vi.fn().mockResolvedValue(null),
       findUnique: vi.fn(async () => ({ ...payment })),
       update: vi.fn(async ({ data }: { data: Partial<typeof payment> }) => {
         Object.assign(payment, data);
@@ -128,6 +130,17 @@ describe("online payment settlement", () => {
     expect(tx.wallet.upsert).not.toHaveBeenCalled();
     expect(grant).not.toHaveBeenCalled();
   });
+
+  it.each(["onlinePayment", "ledgerEntry"] as const)(
+    "quarantines a conflicting %s without granting",
+    async (table) => {
+      const { tx, payment } = fixture();
+      tx[table].findFirst.mockResolvedValueOnce({ id: "conflict" });
+      expect(await settleOnlinePayment(config, paid)).toBe("review");
+      expect(payment.status).toBe("REVIEW");
+      expect(grant).not.toHaveBeenCalled();
+    },
+  );
 
   it("rejects cross-mode settlement", async () => {
     const { tx } = fixture("test");

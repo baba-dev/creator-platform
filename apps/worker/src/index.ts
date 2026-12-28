@@ -1,3 +1,4 @@
+import { reconcilePayments } from "@aiwa/payments";
 import { publishScheduled, reconcileLearnConversions } from "@aiwa/learn";
 import { enqueueTerminalPush, reconcileTerminalPush } from "./web-push";
 import { createHash, randomUUID } from "node:crypto";
@@ -1475,6 +1476,22 @@ function schedule(
   run();
 }
 schedule("mail", dispatchMail, 5_000);
+let checkingPayments = false;
+schedule(
+  "maintenance",
+  async () => {
+    if (isShuttingDown || checkingPayments) return;
+    checkingPayments = true;
+    try {
+      await reconcilePayments(() => isShuttingDown);
+    } catch {
+      log("error", "Payment reconciliation deferred");
+    } finally {
+      checkingPayments = false;
+    }
+  },
+  30_000,
+);
 let publishingLearn = false;
 schedule(
   "mail",

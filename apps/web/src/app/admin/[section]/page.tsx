@@ -47,12 +47,6 @@ const sections = {
     permission: "users:read",
     icon: "admin",
   },
-  payments: {
-    title: "Payments",
-    description: "Cash and cheque records in integer baisa, newest first.",
-    permission: "payments:read",
-    icon: "credits",
-  },
   models: {
     title: "Model catalog",
     description: "Provider models and currently effective customer pricing.",
@@ -142,7 +136,6 @@ function AdminFilters({
   const statuses: Record<string, readonly string[]> = {
     organizations: ["ACTIVE", "SUSPENDED", "CLOSED"],
     users: ["ACTIVE", "DISABLED"],
-    payments: ["DRAFT", "PENDING", "CONFIRMED", "REJECTED", "REVERSED"],
     models: ["ENABLED", "DISABLED", "MISSING_PRICE"],
     jobs: [
       "QUEUED",
@@ -327,83 +320,6 @@ async function renderSection(
                 <Cell>
                   <StatusBadge tone={row.disabledAt ? "warning" : "success"}>
                     {row.disabledAt ? "Disabled" : "Active"}
-                  </StatusBadge>
-                </Cell>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      </ListResult>
-    );
-  }
-  if (section === "payments") {
-    const allowed = [
-      "DRAFT",
-      "PENDING",
-      "CONFIRMED",
-      "REJECTED",
-      "REVERSED",
-    ] as const;
-    const status = allowed.find((value) => value === filters.status);
-    const where = {
-      ...(filters.search
-        ? {
-            OR: [
-              { reference: { contains: filters.search } },
-              { chequeNumber: { contains: filters.search } },
-              { organization: { name: { contains: filters.search } } },
-            ],
-          }
-        : {}),
-      ...(status ? { status } : {}),
-    };
-    const [rows, total] = await Promise.all([
-      db.manualPayment.findMany({
-        where,
-        select: {
-          id: true,
-          method: true,
-          status: true,
-          amountBaisa: true,
-          receivedAt: true,
-          organization: { select: { name: true } },
-        },
-        orderBy: { receivedAt: "desc" },
-        skip,
-        take: PAGE_SIZE,
-      }),
-      db.manualPayment.count({ where }),
-    ]);
-    return (
-      <ListResult
-        section={section}
-        icon="credits"
-        page={filters.page}
-        total={total}
-        query={query}
-      >
-        <DataTable label="Payments">
-          <TableHead
-            labels={[
-              "Organization",
-              "Method",
-              "Received",
-              "Amount (OMR)",
-              "Status",
-            ]}
-          />
-          <tbody className="divide-y divide-border">
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <Cell>
-                  <strong>{row.organization.name}</strong>
-                </Cell>
-                <Cell>{titleCase(row.method)}</Cell>
-                <Cell>{formatDate(row.receivedAt)}</Cell>
-                <NumericCell>{formatBaisa(row.amountBaisa)}</NumericCell>
-                <Cell>
-                  <StatusBadge tone={statusTone(row.status)}>
-                    {titleCase(row.status)}
                   </StatusBadge>
                 </Cell>
               </tr>
@@ -791,11 +707,6 @@ function titleCase(value: string) {
 }
 function formatBigInt(value: bigint) {
   return value.toLocaleString("en-US");
-}
-function formatBaisa(value: bigint) {
-  const sign = value < 0n ? "-" : "";
-  const absolute = value < 0n ? -value : value;
-  return `${sign}${absolute / 1000n}.${(absolute % 1000n).toString().padStart(3, "0")}`;
 }
 function formatDate(value: Date) {
   return value.toLocaleString("en-GB", {

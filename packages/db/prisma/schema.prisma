@@ -448,6 +448,7 @@ model LedgerEntry {
   reversals      LedgerEntry[]   @relation("LedgerReversal")
 
   @@index([walletId, createdAt])
+  @@index([referenceType, referenceId, type])
   @@index([referenceType, referenceId])
   @@index([reversalOfId])
 }
@@ -1689,6 +1690,10 @@ model OnlinePayment {
   paidAt                DateTime?
   organization          Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   events                OnlinePaymentEvent[]
+  inquiries             PaymentInquiry[]
+  nextInquiryAt         DateTime?
+  lastInquiryResult     String?
+  @@index([mode, nextInquiryAt, createdAt])
 
   @@unique([organizationId, idempotencyKey])
   @@index([organizationId, createdAt])
@@ -1701,10 +1706,13 @@ model OnlinePaymentEvent {
   signature     String        @unique @db.VarChar(128)
   transactionId String
   outcome       String
+  source        String @default("WEBHOOK")
+  reportedOutcome String?
   createdAt     DateTime      @default(now())
   payment       OnlinePayment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
   @@index([paymentId, createdAt])
+  @@index([transactionId])
 }
 
 // Only authenticated, normalized callback fields. No card, billing or HMAC data.
@@ -1720,4 +1728,21 @@ model PaymobInbox {
   createdAt DateTime @default(now())
 
   @@index([mode, orderId])
+}
+
+// One open request per payment. Closed requests retain immutable attribution.
+model PaymentInquiry {
+  id String @id
+  paymentId String
+  payment OnlinePayment @relation(fields:[paymentId], references:[id], onDelete:Restrict)
+  openPaymentId String? @unique
+  actorId String?
+  reason String
+  createdAt DateTime @default(now())
+  leaseUntil DateTime?
+  claim String?
+  finishedAt DateTime?
+  result String?
+  @@index([finishedAt,leaseUntil,createdAt])
+  @@index([paymentId,createdAt])
 }

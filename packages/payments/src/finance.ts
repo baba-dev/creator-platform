@@ -59,18 +59,33 @@ function report(f: FinanceFilter) {
   if (f.until) conditions.push(Prisma.sql`r.opened<${f.until}`);
   if (f.id) conditions.push(Prisma.sql`r.id=${f.id}`);
   if (f.kind) conditions.push(Prisma.sql`r.kind=${f.kind}`);
+  // MariaDB 10.6 uses the connection collation for SHA2 and enum casts.
+  // Match the persisted columns before combining them in a UNION.
   return Prisma.sql`WITH records AS (
-SELECT 'online' kind,p.id,p.organizationId orgId,p.mode channel,COALESCE(p.method,'Paymob') method,
-p.createdAt opened,p.paidAt confirmed,CAST(p.status AS CHAR) state,p.amountBaisa amount,p.currency,p.creditsGranted credits,
-p.ledgerEntryId ledger,p.providerOrderId orderId,p.providerTransactionId txn,NULL reference,NULL cheque,p.lastInquiryResult lastCheck,
-'ONLINE_PAYMENT' refType,1 creditRate
+SELECT 'online' kind, p.id, p.organizationId orgId, p.mode channel,
+       COALESCE(p.method,'Paymob') COLLATE utf8mb4_unicode_ci method,
+       p.createdAt opened, p.paidAt confirmed,
+       CONVERT(p.status USING utf8mb4) COLLATE utf8mb4_unicode_ci state,
+       p.amountBaisa amount, p.currency, p.creditsGranted credits,
+       p.ledgerEntryId ledger, p.providerOrderId orderId, p.providerTransactionId txn,
+       NULL reference, NULL cheque, p.lastInquiryResult lastCheck,
+       _utf8mb4'ONLINE_PAYMENT' COLLATE utf8mb4_unicode_ci refType, 1 creditRate
 FROM OnlinePayment p
 UNION ALL
-SELECT 'manual',m.id,m.organizationId,'manual',CAST(m.method AS CHAR),m.receivedAt,m.confirmedAt,CAST(m.status AS CHAR),
-m.amountBaisa,'OMR',COALESCE(m.creditsGranted,0),m.ledgerEntryId,NULL,NULL,m.reference,m.chequeNumber,NULL,'MANUAL_PAYMENT',m.creditsPerBaisa
+SELECT 'manual', m.id, m.organizationId, _utf8mb4'manual' COLLATE utf8mb4_unicode_ci,
+       CONVERT(m.method USING utf8mb4) COLLATE utf8mb4_unicode_ci,
+       m.receivedAt, m.confirmedAt,
+       CONVERT(m.status USING utf8mb4) COLLATE utf8mb4_unicode_ci,
+       m.amountBaisa, _utf8mb4'OMR' COLLATE utf8mb4_unicode_ci,
+       COALESCE(m.creditsGranted,0), m.ledgerEntryId, NULL, NULL,
+       m.reference, m.chequeNumber, NULL, _utf8mb4'MANUAL_PAYMENT' COLLATE utf8mb4_unicode_ci, m.creditsPerBaisa
 FROM ManualPayment m
 UNION ALL
-SELECT 'inbox',SHA2(i.fingerprint,256),NULL,i.mode,'Callback',i.createdAt,NULL,'UNMATCHED',i.amountBaisa,i.currency,0,NULL,i.orderId,i.transactionId,i.outcome,NULL,NULL,NULL,NULL FROM PaymobInbox i
+SELECT 'inbox', CONVERT(SHA2(i.fingerprint,256) USING utf8mb4) COLLATE utf8mb4_unicode_ci,
+       NULL, i.mode, _utf8mb4'Callback' COLLATE utf8mb4_unicode_ci, i.createdAt, NULL,
+       _utf8mb4'UNMATCHED' COLLATE utf8mb4_unicode_ci, i.amountBaisa, i.currency,
+       0, NULL, i.orderId, i.transactionId, i.outcome, NULL, NULL, NULL, NULL
+FROM PaymobInbox i
 ), checks AS (
 SELECT r.*,COALESCE(o.name,'Unmatched callback') workspace,
 (r.confirmed IS NOT NULL AND r.channel IN ('live','manual') AND r.state<>'REVERSED') realPayment,

@@ -195,6 +195,9 @@ importers:
       '@aiwa/orchestration':
         specifier: workspace:*
         version: link:../../packages/orchestration
+      '@aiwa/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
       '@aiwa/providers':
         specifier: workspace:*
         version: link:../../packages/providers

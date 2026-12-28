@@ -116,8 +116,8 @@ export async function startOnlinePayment(
       amountBaisa,
       billing: input.billing,
     });
-    await db.onlinePayment.update({
-      where: { id: result.paymentId },
+    const linked = await db.onlinePayment.updateMany({
+      where: { id: result.paymentId, status: "CREATING" },
       data: {
         providerOrderId: intention.orderId,
         providerIntentionId: intention.intentionId,
@@ -126,6 +126,8 @@ export async function startOnlinePayment(
         expiresAt: new Date(Date.now() + (checkoutSeconds + 120) * 1000),
       },
     });
+    if (!linked.count)
+      return { kind: "unknown", paymentId: result.paymentId } as const;
     // A callback may arrive while the intention response is still in flight.
     const early = await db.paymobInbox.findMany({
       where: { orderId: intention.orderId, mode: config.mode },
@@ -168,128 +170,166 @@ export async function settleOnlinePayment(
   config: PaymobConfig,
   event: VerifiedPaymobTransaction,
 ) {
-  return db.$transaction(
-    async (tx) => {
-      // Lock the payment before reading state or granting credits.
-      await tx.$queryRaw`SELECT id FROM OnlinePayment WHERE providerOrderId = ${event.orderId} FOR UPDATE`;
-      const payment = await tx.onlinePayment.findUnique({
-        where: { providerOrderId: event.orderId },
-      });
-      if (!payment || payment.mode !== config.mode) return "unmatched";
-      if (
-        await tx.onlinePaymentEvent.findUnique({
-          where: { signature: event.signature },
-        })
-      )
-        return "duplicate";
-      const matches =
-        event.currency === payment.currency &&
-        event.amountBaisa === payment.amountBaisa &&
-        Array.isArray(payment.integrationIds) &&
-        payment.integrationIds.includes(event.integrationId);
-      const alreadyPaid = payment.paidAt !== null;
-      const differentPaidTransaction =
-        alreadyPaid &&
-        event.outcome === "PAID" &&
-        payment.providerTransactionId !== event.transactionId;
-      const needsReview =
-        !matches || event.outcome === "REVIEW" || differentPaidTransaction;
-      await tx.onlinePaymentEvent.create({
-        data: {
-          paymentId: payment.id,
-          signature: event.signature,
-          transactionId: event.transactionId,
-          outcome: needsReview ? "REVIEW" : event.outcome,
+  return db.$transaction((tx) => settleInTransaction(tx, config, event), {
+    isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+  });
+}
+
+export async function settleInTransaction(
+  tx: Prisma.TransactionClient,
+  config: PaymobConfig,
+  event: VerifiedPaymobTransaction,
+  source: "WEBHOOK" | "INQUIRY" = "WEBHOOK",
+) {
+  // Lock the payment before reading state or granting credits.
+  await tx.$queryRaw`SELECT id FROM OnlinePayment WHERE providerOrderId = ${event.orderId} FOR UPDATE`;
+  const payment = await tx.onlinePayment.findUnique({
+    where: { providerOrderId: event.orderId },
+  });
+  if (!payment || payment.mode !== config.mode) return "unmatched";
+  if (
+    await tx.onlinePaymentEvent.findUnique({
+      where: { signature: event.signature },
+    })
+  )
+    return "duplicate";
+  const matches =
+    event.currency === payment.currency &&
+    event.amountBaisa === payment.amountBaisa &&
+    Array.isArray(payment.integrationIds) &&
+    payment.integrationIds.includes(event.integrationId);
+  const alreadyPaid = payment.paidAt !== null;
+  const differentPaidTransaction =
+    alreadyPaid &&
+    event.outcome === "PAID" &&
+    payment.providerTransactionId !== event.transactionId;
+  const reused =
+    event.outcome === "PAID" &&
+    (await tx.onlinePayment.findFirst({
+      where: {
+        providerTransactionId: event.transactionId,
+        id: { not: payment.id },
+      },
+      select: { id: true },
+    }));
+  const inconsistent =
+    !alreadyPaid &&
+    event.outcome === "PAID" &&
+    (payment.creditsGranted !== 0n ||
+      payment.ledgerEntryId ||
+      (await tx.ledgerEntry.findFirst({
+        where: {
+          OR: [
+            {
+              referenceType: "ONLINE_PAYMENT",
+              referenceId: payment.id,
+              type: "PAYMENT_GRANT",
+            },
+            { idempotencyKey: "paymob:grant:" + payment.id },
+          ],
         },
-      });
-      if (needsReview) {
-        await tx.onlinePayment.update({
-          where: { id: payment.id },
-          data: { status: "REVIEW" },
-        });
-        await tx.auditEvent.create({
-          data: {
-            organizationId: payment.organizationId,
-            action: "online_payment.review_required",
-            targetType: "OnlinePayment",
-            targetId: payment.id,
-          },
-        });
-        return "review";
-      }
-      if (alreadyPaid || payment.status === "REVIEW") return "recorded";
-      const method =
-        payment.omanNetId === event.integrationId ? "OmanNet" : "Card";
-      if (event.outcome !== "PAID") {
-        // A decline on another attempt cannot clear an outstanding bank confirmation.
-        const conflictingPending =
-          event.outcome === "FAILED" &&
-          payment.status === "PROCESSING" &&
-          (await tx.onlinePaymentEvent.findFirst({
-            where: {
-              paymentId: payment.id,
-              outcome: "PENDING",
-              transactionId: { not: event.transactionId },
-            },
-          }));
-        if (!conflictingPending)
-          await tx.onlinePayment.update({
-            where: { id: payment.id },
-            data: {
-              status: event.outcome === "PENDING" ? "PROCESSING" : "FAILED",
-              method,
-            },
-          });
-        return "recorded";
-      }
-      let ledgerEntryId: string | null = null;
-      let creditsGranted = 0n;
-      // Test-mode transactions never affect a spendable wallet.
-      if (config.mode === "live") {
-        const wallet = await tx.wallet.upsert({
-          where: { organizationId: payment.organizationId },
-          create: { organizationId: payment.organizationId },
-          update: {},
-        });
-        const entry = await grantCredits(tx, {
-          walletId: wallet.id,
-          type: "PAYMENT_GRANT",
-          amountCredits: payment.amountBaisa,
-          idempotencyKey: `paymob:grant:${payment.id}`,
-          referenceType: "ONLINE_PAYMENT",
-          referenceId: payment.id,
-          description: "Online payment credit grant",
-        });
-        ledgerEntryId = entry.id;
-        creditsGranted = payment.amountBaisa;
-      }
+        select: { id: true },
+      })));
+  const needsReview =
+    !!reused ||
+    !!inconsistent ||
+    !matches ||
+    event.outcome === "REVIEW" ||
+    differentPaidTransaction;
+  await tx.onlinePaymentEvent.create({
+    data: {
+      paymentId: payment.id,
+      signature: event.signature,
+      source,
+      reportedOutcome: event.outcome,
+      transactionId: event.transactionId,
+      outcome: needsReview ? "REVIEW" : event.outcome,
+    },
+  });
+  if (needsReview) {
+    await tx.onlinePayment.update({
+      where: { id: payment.id },
+      data: { status: "REVIEW" },
+    });
+    await tx.auditEvent.create({
+      data: {
+        organizationId: payment.organizationId,
+        action: "online_payment.review_required",
+        targetType: "OnlinePayment",
+        targetId: payment.id,
+      },
+    });
+    return "review";
+  }
+  if (alreadyPaid || payment.status === "REVIEW") return "recorded";
+  const method = payment.omanNetId === event.integrationId ? "OmanNet" : "Card";
+  if (event.outcome !== "PAID") {
+    // A decline on another attempt cannot clear an outstanding bank confirmation.
+    const conflictingPending =
+      event.outcome === "FAILED" &&
+      payment.status === "PROCESSING" &&
+      (await tx.onlinePaymentEvent.findFirst({
+        where: {
+          paymentId: payment.id,
+          outcome: "PENDING",
+          transactionId: { not: event.transactionId },
+        },
+      }));
+    if (!conflictingPending)
       await tx.onlinePayment.update({
         where: { id: payment.id },
         data: {
-          status: config.mode === "live" ? "PAID" : "TEST_PAID",
-          providerTransactionId: event.transactionId,
+          status: event.outcome === "PENDING" ? "PROCESSING" : "FAILED",
           method,
-          paidAt: new Date(),
-          ledgerEntryId,
-          creditsGranted,
         },
       });
-      await tx.auditEvent.create({
-        data: {
-          organizationId: payment.organizationId,
-          action: "online_payment.confirmed",
-          targetType: "OnlinePayment",
-          targetId: payment.id,
-          metadata: {
-            mode: config.mode,
-            creditsGranted: creditsGranted.toString(),
-          },
-        },
-      });
-      return "settled";
+    return "recorded";
+  }
+  let ledgerEntryId: string | null = null;
+  let creditsGranted = 0n;
+  // Test-mode transactions never affect a spendable wallet.
+  if (config.mode === "live") {
+    const wallet = await tx.wallet.upsert({
+      where: { organizationId: payment.organizationId },
+      create: { organizationId: payment.organizationId },
+      update: {},
+    });
+    const entry = await grantCredits(tx, {
+      walletId: wallet.id,
+      type: "PAYMENT_GRANT",
+      amountCredits: payment.amountBaisa,
+      idempotencyKey: `paymob:grant:${payment.id}`,
+      referenceType: "ONLINE_PAYMENT",
+      referenceId: payment.id,
+      description: "Online payment credit grant",
+    });
+    ledgerEntryId = entry.id;
+    creditsGranted = payment.amountBaisa;
+  }
+  await tx.onlinePayment.update({
+    where: { id: payment.id },
+    data: {
+      status: config.mode === "live" ? "PAID" : "TEST_PAID",
+      providerTransactionId: event.transactionId,
+      method,
+      paidAt: new Date(),
+      ledgerEntryId,
+      creditsGranted,
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
-  );
+  });
+  await tx.auditEvent.create({
+    data: {
+      organizationId: payment.organizationId,
+      action: "online_payment.confirmed",
+      targetType: "OnlinePayment",
+      targetId: payment.id,
+      metadata: {
+        mode: config.mode,
+        creditsGranted: creditsGranted.toString(),
+      },
+    },
+  });
+  return "settled";
 }
 
 function isOutcome(
@@ -332,4 +372,19 @@ async function processInboxEvent(
       where: { fingerprint: event.signature, mode: config.mode },
     });
   return result;
+}
+
+// Only replay normalized, authenticated callbacks for orders that now exist.
+export async function recoverInbox(config: PaymobConfig) {
+  const rows = await db.$queryRaw<Array<Prisma.PaymobInboxGetPayload<object>>>`
+SELECT i.* FROM PaymobInbox i JOIN OnlinePayment p ON p.providerOrderId=i.orderId AND p.mode=i.mode
+WHERE i.mode=${config.mode} ORDER BY i.createdAt,i.fingerprint LIMIT 32`;
+  for (const row of rows) {
+    if (isOutcome(row.outcome))
+      await processInboxEvent(config, {
+        ...row,
+        signature: row.fingerprint,
+        outcome: row.outcome,
+      });
+  }
 }

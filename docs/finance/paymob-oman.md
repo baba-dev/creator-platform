@@ -1,4 +1,4 @@
-# Paymob Oman gateway (PAY-0–PAY-3)
+# Paymob Oman gateway (PAY-0–PAY-5)
 
 This is a dormant gateway foundation, not a merchant activation. Manual
 cash/cheque payments and existing wallet entries are unchanged. The initial
@@ -100,5 +100,88 @@ History lists online purchases in Muscat time. Confirmed live purchases offer a
 plain-text receipt. Tax invoices, PDF receipts, reconciliation and dispute
 handling are outside PAY-4. The page reads the ledger-backed balance and
 refreshes pending results for a bounded period. Customers can check again
-manually. Closing the hosted page is not proof of a failed payment. A checkout
-with no callback remains pending until expiry.
+manually. Closing the hosted page is not proof of a failed payment. Without
+inquiry, a checkout with no callback remains pending until expiry.
+
+## PAY-5 finance operations
+
+Open `/admin/payments` with a verified, MFA-enabled platform account. The
+`payments:read` permission covers search, diagnostics, the transaction drawer
+and CSV. `payments:manage` is required for cash and cheque changes, inquiry and
+exception reviews. Search by workspace, owner email, local payment, order,
+transaction or manual reference. Treat URLs and downloads as sensitive financial
+data. Suppress query strings in access logs.
+
+The report groups records by checkout creation or manual receipt date, with both
+selected calendar days included in Muscat time. Collected revenue counts the
+original confirmed live amount once and confirmed manual receipts before fees. A
+later gateway review retains that original receipt. A second success never
+inflates revenue. Reversed receipts, sandbox purchases and inbox callbacks add
+nothing. Credits follow the recorded grant snapshot, including historical rates.
+Check exceptions before closing a period. These are operational totals, not bank
+settlement or payout statements. Export includes all matching pages up to 10,000
+records and logs the actor and count. Narrow the dates for larger periods.
+
+### Enabling the optional inquiry worker
+
+1. Deploy the additive `20261228000000_paymob_finance` migration before
+   deploying web and worker. Keep the existing checkout, mode and live gates
+   unchanged. A worker owning `maintenance` must be running. Signed inbox
+   recovery works with the base gateway configuration even when inquiry is off.
+2. On an isolated test installation, configure the server environment on web and
+   worker with `PAYMOB_INQUIRY_ENABLED=true`, `PAYMOB_API_KEY` (the separate
+   Paymob API key) and `PAYMOB_INQUIRY_OWNER_ID` (numeric transaction owner
+   confirmed with the merchant). Never use the checkout public key, intention
+   secret, integration ID or HMAC secret in those fields. Restart both services.
+   Diagnostics show configuration and observed events. They do not validate
+   credentials on page load.
+3. Use a known test card order and select **Check Paymob** with a reason. Check
+   the merchant dashboard against the transaction ID and amount. Verify
+   `TEST_PAID`, zero issued credits and an unchanged wallet. Repeat with a
+   delayed signed webhook. Verify a pending or rejected attempt cannot create a
+   grant. Check one missing callback in isolation and verify worker pickup. Use
+   only integrations available in that mode. A live-only OmanNet ID must stay
+   out of test. Verify the Oman response shape before enabling any live inquiry.
+4. Turn `PAYMOB_INQUIRY_ENABLED` off on both services to stop new inquiry runs
+   after in-flight work drains. Queued jobs remain available for a same-mode
+   restart. Pausing new checkouts alone leaves recovery enabled. Preserve
+   inquiry and audit history if rolling back application code.
+
+The worker checks every 30 seconds. It schedules up to five unresolved orders
+per pass, aged five minutes to seven days. Checks are spaced 15 minutes apart
+during the first hour and six hours thereafter. Older transactions remain
+available for manual inquiry. One open job per payment and a reclaimable
+one-minute lease prevent parallel settlement. A stale worker cannot commit its
+result after another worker takes the lease. Provider requests happen outside
+the ledger transaction.
+
+The Oman client posts to `/api/auth/tokens` and
+`/api/ecommerce/orders/transaction_inquiry`. It requests the latest transaction
+by order ID or the exact local merchant reference after an interrupted
+intention. Only a final standalone sale with matching merchant reference, order,
+owner, mode, integration, currency and integer amount can enter the existing
+locked settlement path. Missing or conflicting fields never authorize credits.
+Transport failures leave the payment available for retry. Raw responses and
+access tokens are discarded. No action resubmits a charge, forces a grant or
+initiates a refund.
+
+### Exception handling
+
+- Open **Exceptions** and compare the gateway order and transaction against the
+  timeline, then check the wallet grant and any reversal. Multiple distinct
+  successes or a transaction reused across payments need merchant review. The
+  order endpoint exposes the latest attempt only. Earlier attempts are visible
+  only if recorded locally. Older callbacks with only a REVIEW outcome may
+  require dashboard verification.
+- Check **Gateway diagnostics** for invalid settings, a queue older than five
+  minutes, unmatched callbacks or inquiry failures. Verify maintenance worker
+  availability and mode before retrying. Leave unsupported refunds, voids,
+  mismatches and ledger anomalies for authorized investigation.
+- **Save review** records the reviewer and disposition without changing the
+  payment. Select **Escalated** after handing off through the normal finance
+  process. The button does not send a message. The issue remains visible until
+  its cause clears. Review and inquiry submissions use idempotent request IDs.
+
+[Paymob order inquiry](https://developers.paymob.com/paymob-docs/developers/transaction-inquiry-apis/transaction-inquiry/by-order-id-or-reference)
+and
+[official API collection](https://github.com/PaymobAccept/API-Postman-Collections).

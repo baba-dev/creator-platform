@@ -142,7 +142,7 @@ export function RecordPaymentDialog({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/20 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-lg border border-border bg-card p-6 shadow-xl">
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-lg border border-border bg-card p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h2 className="font-display text-lg font-semibold text-card-foreground">
                 Record Manual Payment

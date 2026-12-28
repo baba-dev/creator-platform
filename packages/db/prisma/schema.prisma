@@ -1691,6 +1691,7 @@ model OnlinePayment {
   organization          Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   events                OnlinePaymentEvent[]
   inquiries             PaymentInquiry[]
+  charges PaymentCharge[]
   nextInquiryAt         DateTime?
   lastInquiryResult     String?
   @@index([mode, nextInquiryAt, createdAt])
@@ -1745,4 +1746,85 @@ model PaymentInquiry {
   result String?
   @@index([finishedAt,leaseUntil,createdAt])
   @@index([paymentId,createdAt])
+}
+
+// An order may contain more than one successful charge. Only one funds a wallet.
+model PaymentCharge {
+  id String @id @default(cuid())
+  paymentId String
+  payment OnlinePayment @relation(fields: [paymentId],references:[id],onDelete:Restrict)
+  transactionId String
+  mode String
+  funded Boolean
+  ownerId String?
+  amountBaisa BigInt
+  method String?
+  verifiedAt DateTime?
+  refundedBaisa BigInt @default(0)
+  voided Boolean @default(false)
+  settled Boolean?
+  checkedAt DateTime?
+  checkResult String?
+  checkDue DateTime?
+  createdAt DateTime @default(now())
+  cases PaymentCase[]
+  @@unique([mode,transactionId])
+  @@index([paymentId])
+  @@index([mode,checkDue])
+}
+
+model PaymentCase {
+  id String @id @default(cuid())
+  chargeId String
+  charge PaymentCharge @relation(fields:[chargeId],references:[id],onDelete:Restrict)
+  openChargeId String? @unique
+  kind String
+  state String
+  version Int @default(1)
+  basis String
+  reference String
+  disputeKey String? @unique
+  deadline DateTime?
+  reminderAt DateTime?
+  requesterId String
+  assigneeId String
+  approverId String?
+  amountBaisa BigInt
+  feeBaisa BigInt @default(0)
+  baselineBaisa BigInt
+  targetCredits BigInt
+  heldCredits BigInt @default(0)
+  recoveredCredits BigInt @default(0)
+  shortfall BigInt @default(0)
+  writtenOff BigInt @default(0)
+  appliedBaisa BigInt @default(0)
+  providerActionId String? @unique
+  dispatchedAt DateTime?
+  nextCheck DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  events PaymentCaseEvent[]
+  @@index([chargeId,state])
+  @@index([state,nextCheck])
+  @@index([deadline,reminderAt])
+  @@index([createdAt])
+}
+
+model PaymentCaseEvent {
+  id String @id @default(cuid())
+  caseId String
+  case PaymentCase @relation(fields:[caseId],references:[id],onDelete:Restrict)
+  requestKey String @unique
+  fingerprint String
+  actorId String?
+  action String
+  state String
+  evidence String?
+  moneyDelta BigInt @default(0)
+  feeDelta BigInt @default(0)
+  creditDelta BigInt @default(0)
+  holdDelta BigInt @default(0)
+  createdAt DateTime @default(now())
+  @@index([caseId,createdAt])
+  @@index([createdAt])
 }

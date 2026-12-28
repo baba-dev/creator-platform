@@ -367,6 +367,14 @@ async function processInboxEvent(
   event: VerifiedPaymobTransaction,
 ) {
   const result = await settleOnlinePayment(config, event);
+  // Verified post-payment events prompt a transaction-specific read. The
+  // callback itself cannot authorize a reversal or release a wallet hold.
+  if (result === "review" || result === "duplicate") {
+    await db.paymentCharge.updateMany({
+      where: { mode: config.mode, payment: { providerOrderId: event.orderId } },
+      data: { checkDue: new Date() },
+    });
+  }
   if (result !== "unmatched")
     await db.paymobInbox.deleteMany({
       where: { fingerprint: event.signature, mode: config.mode },

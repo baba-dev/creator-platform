@@ -2,6 +2,7 @@ import { hasPlatformPermission } from "@aiwa/authz";
 import { db } from "@aiwa/db";
 import {
   financeRows,
+  canSubmit,
   financeSummary,
   gatewayDiagnostics,
 } from "@aiwa/payments";
@@ -55,6 +56,12 @@ async function Gateway() {
     }),
     db.paymobInbox.count(),
   ]);
+  const enabled = (method: string, kind: string) =>
+    config.mode &&
+    config.inquiry === "Enabled" &&
+    canSubmit(config.mode, method, kind)
+      ? "Enabled"
+      : "Disabled";
   const stale = oldest && olderThanFiveMinutes(oldest.createdAt);
   const warning =
     stale ||
@@ -86,6 +93,9 @@ async function Gateway() {
         {[
           ["Payment methods", config.methods],
           ["Inquiry configuration", config.inquiry],
+          ["Card refunds", enabled("Card", "REFUND")],
+          ["Card voids", enabled("Card", "VOID")],
+          ["OmanNet refunds", enabled("OmanNet", "REFUND")],
           ["Unmatched callbacks · all modes", unmatched],
           [
             "Latest webhook · current mode",
@@ -340,6 +350,18 @@ export default async function Payments({
         Totals exclude reversals and test payments ({summary.testCount} test
         records). Revenue is before gateway fees.
       </p>
+      <Link
+        href="/admin/payments/cases"
+        className="flex items-center justify-between gap-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm hover:border-primary"
+      >
+        <span>
+          <b>Refunds & disputes</b>
+          <span className="mt-1 block text-xs text-muted-foreground">
+            Approvals, evidence deadlines, wallet holds and adjustment reports
+          </span>
+        </span>
+        <Icon name="arrow" className="size-5 shrink-0 text-primary" />
+      </Link>
       <Gateway />
       <section className="overflow-hidden rounded-3xl border border-border bg-card">
         <header className="flex flex-wrap items-center justify-between gap-3 p-5">
@@ -517,6 +539,7 @@ export default async function Payments({
             id={params.id}
             kind={params.kind}
             manage={manage}
+            actor={session.user.id}
             back={url()}
           />
         )}

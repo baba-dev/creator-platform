@@ -111,3 +111,70 @@ export async function customerBilling(
     active: active ? customerPayment(active, now) : null,
   };
 }
+
+// Restrict the projection to owner-visible status and movements. Never return
+// the provider transaction, evidence, operator identity or internal reasons.
+export async function ownerAdjustments(
+  organizationId: string,
+  userId: string,
+  paymentIds: string[],
+) {
+  const charges = await db.paymentCharge.findMany({
+    where: {
+      paymentId: { in: paymentIds.slice(0, historySize) },
+      payment: {
+        organizationId,
+        organization: { ownerUserId: userId, status: "ACTIVE" },
+      },
+    },
+    select: {
+      paymentId: true,
+      funded: true,
+      voided: true,
+      cases: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          kind: true,
+          state: true,
+          amountBaisa: true,
+          heldCredits: true,
+          recoveredCredits: true,
+          appliedBaisa: true,
+          updatedAt: true,
+        },
+      },
+    },
+  });
+  return charges.flatMap((c) =>
+    c.cases.map((a) => ({
+      paymentId: c.paymentId,
+      funded: c.funded,
+      amount: a.amountBaisa,
+      returned: a.appliedBaisa,
+      held: a.heldCredits,
+      reversed: a.recoveredCredits,
+      date: a.updatedAt,
+      title:
+        a.kind === "DISPUTE"
+          ? "Dispute"
+          : a.kind === "VOID" || (a.kind === "EXTERNAL" && c.voided)
+            ? "Card void"
+            : "Refund",
+      status:
+        (
+          {
+            CONFIRMED: "Confirmed by Paymob",
+            WON: "Resolved in merchant’s favor",
+            LOST: "Chargeback confirmed",
+            WITHDRAWN: "Withdrawn",
+            CANCELLED: "Cancelled",
+            FAILED: "Declined",
+            BLOCKED: "Stopped before submission",
+            REQUESTED: "Under review",
+            APPROVED: "Approved",
+            PENDING: "Awaiting confirmation",
+          } as Record<string, string>
+        )[a.state] ?? "Under review",
+    })),
+  );
+}

@@ -1,9 +1,8 @@
-# Paymob Oman gateway (PAY-0–PAY-5)
+# Paymob Oman gateway (PAY-0–PAY-6)
 
-This is a dormant gateway foundation, not a merchant activation. Manual
-cash/cheque payments and existing wallet entries are unchanged. The initial
-server-side recharge choices are OMR 5, 10, 25 and 50 (subject to product
-review). No subscription charges or refunds are initiated by this PR.
+Gateway activation is separate from deployment. The initial server-side recharge
+choices are OMR 5, 10, 25 and 50. For approved returns and disputes follow the
+[Finance runbook](paymob-returns.md). All submission switches default to off.
 
 ## Configuration
 
@@ -185,3 +184,9 @@ initiates a refund.
 [Paymob order inquiry](https://developers.paymob.com/paymob-docs/developers/transaction-inquiry-apis/transaction-inquiry/by-order-id-or-reference)
 and
 [official API collection](https://github.com/PaymobAccept/API-Postman-Collections).
+
+## PAY-6 returns and disputes
+
+See [the Finance runbook](paymob-returns.md) for charge verification, manual
+repayment records, holds, dispute evidence, reconciliation and the independent
+switches for gateway submissions.

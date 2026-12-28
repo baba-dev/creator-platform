@@ -23,7 +23,7 @@ export const inquiryReasons = [
 ] as const;
 const minute = 60000;
 
-function inquiryConfig(
+export function inquiryConfig(
   base: PaymobConfig,
   env: NodeJS.ProcessEnv,
 ): Config | null {
@@ -319,11 +319,18 @@ export async function processInquiry(
 ) {
   const claim = randomUUID();
   const now = new Date();
+  // Resolve the mode before the conditional claim. A joined UPDATE can
+  // lock the inquiry before the order, inverting the completion lock order.
+  const candidate = await db.paymentInquiry.findFirst({
+    where: { id, finishedAt: null, payment: { mode: config.mode } },
+    select: { paymentId: true },
+  });
+  if (!candidate) return;
   const leased = await db.paymentInquiry.updateMany({
     where: {
       id,
+      paymentId: candidate.paymentId,
       finishedAt: null,
-      payment: { mode: config.mode },
       OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
     },
     data: { claim, leaseUntil: new Date(+now + minute) },

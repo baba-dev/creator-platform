@@ -1,4 +1,4 @@
-import { customerBilling } from "@aiwa/payments";
+import { customerBilling, ownerAdjustments } from "@aiwa/payments";
 import { cuidSchema } from "@aiwa/validation";
 import type { Route } from "next";
 import { notFound } from "next/navigation";
@@ -97,6 +97,11 @@ export default async function BillingPage({
     selected.success ? selected.data : undefined,
     page,
   );
+  const adjustments = await ownerAdjustments(
+    org.id,
+    session.user.id,
+    rows.map((row) => row.id),
+  );
   const balance = (org.wallet?.balanceCache ?? 0n).toString();
   const url = "/app/" + organizationSlug + "/billing";
   return (
@@ -164,6 +169,16 @@ export default async function BillingPage({
           <CreatorsContact />
         </CreativeSurface>
       )}
+      <details className="rounded-xl border border-border bg-card p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">
+          Request a payment investigation
+        </summary>
+        <p className="mt-2">
+          Include the receipt reference and amount when contacting Aiwa. Keep
+          card details private. A review does not guarantee a refund.
+        </p>
+        <CreatorsContact />
+      </details>
       <section id="payments" className="scroll-mt-20">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-2xl font-semibold tracking-tight">
@@ -176,7 +191,40 @@ export default async function BillingPage({
         <CreativeSurface className="divide-y divide-border overflow-hidden rounded-2xl">
           {rows.length ? (
             rows.map((row) => {
-              const copy = receipt(row, org.name);
+              const changes = adjustments.filter((a) => a.paymentId === row.id);
+              const net =
+                BigInt(row.amount) -
+                changes.reduce((n, a) => n + (a.funded ? a.returned : 0n), 0n);
+              const original = receipt(
+                changes.length &&
+                  row.status === "REVIEW" &&
+                  row.paidAt &&
+                  !row.test &&
+                  BigInt(row.credits) > 0n
+                  ? { ...row, status: "PAID" }
+                  : row,
+                org.name,
+              );
+              const copy =
+                original && changes.length
+                  ? [
+                      original,
+                      "",
+                      "Payment adjustments",
+                      ...changes.map((a) =>
+                        [
+                          dateLabel(a.date.toISOString()),
+                          a.title,
+                          a.status,
+                          money(a.amount.toString()),
+                          a.funded ? "Original charge" : "Extra charge",
+                          digits(a.held) + " credits held",
+                          digits(a.reversed) + " credits reversed",
+                        ].join(" · "),
+                      ),
+                      "Remaining original charge  " + money(net.toString()),
+                    ].join("\n")
+                  : original;
               return (
                 <article
                   key={row.id}
@@ -226,6 +274,33 @@ export default async function BillingPage({
                       </a>
                     ) : null}
                   </div>
+                  {changes.length > 0 && (
+                    <section className="col-span-full mt-2 space-y-3 rounded-xl bg-secondary/60 p-4 text-xs">
+                      <h3 className="font-semibold">
+                        Payment adjustments · {money(net.toString())} remaining
+                        on original charge
+                      </h3>
+                      {changes.map((a, i) => (
+                        <div key={i}>
+                          <p className="font-semibold">
+                            {a.title} · {money(a.amount.toString())} ·{" "}
+                            {a.status}
+                          </p>
+                          <p className="mt-1 text-muted-foreground">
+                            {dateLabel(a.date.toISOString())} ·{" "}
+                            {a.funded ? "Original charge" : "Extra charge"} ·{" "}
+                            {digits(a.held)} held · {digits(a.reversed)} credits
+                            reversed
+                          </p>
+                        </div>
+                      ))}
+                      <p>
+                        Confirmed refunds may take additional time to appear at
+                        your bank.
+                      </p>
+                      <CreatorsContact />
+                    </section>
+                  )}
                 </article>
               );
             })

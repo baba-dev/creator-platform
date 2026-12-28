@@ -1,6 +1,8 @@
+import { ChargePanel, RepaymentForm } from "./charge-panel";
 import { db } from "@aiwa/db";
 import {
   financeRows,
+  chargeDesk,
   financeTarget,
   gatewayDiagnostics,
   type FinanceRow,
@@ -52,11 +54,13 @@ export async function Detail({
   id,
   kind,
   manage,
+  actor,
   back,
 }: {
   id: string;
   kind: string;
   manage: boolean;
+  actor: string;
   back: Route;
 }) {
   const [r] = await financeRows({ kind, id }, 1);
@@ -127,6 +131,23 @@ export async function Detail({
         })
       : [],
   ]);
+  const [charges, admins] =
+    online && manage && r.confirmed
+      ? await Promise.all([
+          chargeDesk(id),
+          db.user.findMany({
+            where: {
+              disabledAt: null,
+              twoFactorEnabled: true,
+              emailVerified: true,
+              platformRole: { in: ["FINANCE_ADMIN", "PLATFORM_OWNER"] },
+            },
+            select: { id: true, name: true },
+            orderBy: { name: "asc" },
+            take: 100,
+          }),
+        ])
+      : [[], []];
   const waiting = jobs.some((j) => !j.finishedAt);
   const config = gatewayDiagnostics();
   const timeline = [
@@ -220,6 +241,14 @@ export async function Detail({
             ),
         )}
       </dl>
+      {charges.map((c) => (
+        <ChargePanel
+          key={c.transactionId}
+          actor={actor}
+          admins={admins}
+          charge={c}
+        />
+      ))}
       {online &&
         manage &&
         (config.inquiry === "Enabled" &&
@@ -252,6 +281,10 @@ export async function Detail({
               {r.state === "PENDING" && (
                 <RejectPaymentForm organizationId={r.orgId} paymentId={id} />
               )}
+              {r.state === "REVERSED" &&
+                !audits.some(
+                  (a) => a.action === "payment.repayment_recorded",
+                ) && <RepaymentForm paymentId={id} amount={r.amount} />}
               {r.state === "CONFIRMED" && (
                 <ReversePaymentForm
                   organizationId={r.orgId}

@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   check: vi.fn(),
   review: vi.fn(),
   rows: vi.fn(),
+  cases: vi.fn(),
+  events: vi.fn(),
   audit: vi.fn(),
 }));
 vi.mock("@/lib/request-auth", () => ({ getRequestSession: mocks.session }));
@@ -19,13 +21,22 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@aiwa/db", () => ({ db: { auditEvent: { create: mocks.audit } } }));
 vi.mock("@aiwa/payments", () => ({
   financeRows: mocks.rows,
+  actions: ["CHECK", "APPROVE"],
+  caseKinds: ["REFUND"],
+  reasons: ["WRITTEN_AGREEMENT"],
+  managePaymentCase: mocks.cases,
+  adjustmentEvents: mocks.events,
   requestInquiry: mocks.check,
   recordFinanceReview: mocks.review,
   inquiryReasons: ["CUSTOMER_QUERY"],
 }));
 import { POST } from "./reconcile/route";
 vi.mock("@/lib/finance-report", () => import("../../../../lib/finance-report"));
+vi.mock("@/lib/format-baisa", () => import("../../../../lib/format-baisa"));
+vi.mock("@/lib/csv", () => import("../../../../lib/csv"));
 import { GET } from "./export/route";
+import { POST as casePost } from "./cases/route";
+import { GET as exportEvents } from "./cases/export/route";
 const url = "https://example.org/api/admin/payments/";
 const input = {
   id: randomUUID(),
@@ -90,4 +101,86 @@ it("restricts export and audits the filtered download without retaining search t
   );
   expect(mocks.audit).toHaveBeenCalledOnce();
   expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain("private");
+});
+
+it("binds case mutations to finance sessions and rejects forged financial fields", async () => {
+  const op = {
+    action: "OPEN",
+    key: randomUUID(),
+    paymentId: input.paymentId,
+    transactionId: "120",
+    kind: "REFUND",
+    reference: "agreement-1",
+    amount: "1350",
+    basis: "WRITTEN_AGREEMENT",
+  };
+  const send = (extra: object = {}) =>
+    casePost(
+      new Request(url + "cases", {
+        method: "POST",
+        body: JSON.stringify({ ...op, ...extra }),
+      }),
+    );
+  mocks.trusted.mockReturnValueOnce(false);
+  expect((await send()).status).toBe(403);
+  mocks.session.mockResolvedValueOnce(null);
+  expect((await send()).status).toBe(403);
+  mocks.session.mockResolvedValueOnce({
+    user: { platformRole: "PLATFORM_ADMIN" },
+  });
+  expect((await send()).status).toBe(403);
+  for (const item of [
+    { actorId: "x" },
+    { approved: true },
+    { credits: 1 },
+    { amount: "1.35" },
+    { reference: "https://example.org/secret" },
+  ])
+    expect((await send(item)).status).toBe(400);
+  expect(mocks.cases).not.toHaveBeenCalled();
+  expect((await send()).status).toBe(200);
+  expect(mocks.cases).toHaveBeenCalledWith({ ...op, actorId: "finance" });
+});
+it("segregates test movements, escapes workspace formulas and audits adjustments exports", async () => {
+  const download = (q: string) =>
+    exportEvents(new Request(url + "cases/export" + q));
+  mocks.session.mockResolvedValueOnce({ user: { platformRole: "SUPPORT" } });
+  expect((await download("")).status).toBe(403);
+  expect((await download("?channel=manual")).status).toBe(400);
+  mocks.events.mockResolvedValueOnce([
+    {
+      id: "a",
+      action: "CONFIRMED",
+      state: "CONFIRMED",
+      createdAt: new Date(),
+      moneyDelta: 3500n,
+      creditDelta: 3500n,
+      holdDelta: -3500n,
+      feeDelta: 0n,
+      case: {
+        kind: "EXTERNAL",
+        id: "b",
+        amountBaisa: 3500n,
+        shortfall: 0n,
+        charge: {
+          mode: "live",
+          funded: true,
+          paymentId: "c",
+          transactionId: "123",
+          amountBaisa: 10000n,
+          method: "Card",
+          payment: { paidAt: new Date(), organization: { name: "=unsafe" } },
+        },
+      },
+    },
+  ]);
+  const response = await download("");
+  expect(response.headers.get("Cache-Control")).toMatch(/no-store/);
+  const csv = await response.text();
+  expect(csv).toContain("'=unsafe");
+  expect(csv).toContain("3500,0,0,0,0,-3500,3500,-3500,0");
+  expect(mocks.events).toHaveBeenCalledWith(undefined, undefined, "live");
+  expect(mocks.audit).toHaveBeenCalledOnce();
+  mocks.events.mockResolvedValueOnce(Array(10001));
+  expect((await download("?channel=test")).status).toBe(422);
 });

@@ -90,7 +90,9 @@ FROM PaymobInbox i
 SELECT r.*,COALESCE(o.name,'Unmatched callback') workspace,
 (r.confirmed IS NOT NULL AND r.channel IN ('live','manual') AND r.state<>'REVERSED') realPayment,
 IF(r.kind='online' AND (
-(SELECT COUNT(DISTINCT e.transactionId) FROM OnlinePaymentEvent e WHERE e.paymentId=r.id AND COALESCE(e.reportedOutcome,e.outcome)='PAID')>1
+(SELECT COUNT(DISTINCT e.transactionId) FROM OnlinePaymentEvent e WHERE e.paymentId=r.id AND COALESCE(e.reportedOutcome,e.outcome)='PAID'
+AND NOT EXISTS (SELECT 1 FROM PaymentCharge ch WHERE ch.paymentId=r.id AND ch.transactionId=e.transactionId AND ch.funded=0
+ AND (SELECT COALESCE(SUM(pc.appliedBaisa),0) FROM PaymentCase pc WHERE pc.chargeId=ch.id AND pc.kind<>'DISPUTE')=ch.amountBaisa))>1
 OR EXISTS(SELECT 1 FROM OnlinePaymentEvent e JOIN OnlinePayment other ON other.providerTransactionId=e.transactionId WHERE e.paymentId=r.id AND other.id<>r.id AND COALESCE(e.reportedOutcome,e.outcome)='PAID')
 OR EXISTS(SELECT 1 FROM OnlinePaymentEvent e WHERE e.transactionId=r.txn AND e.paymentId<>r.id AND COALESCE(e.reportedOutcome,e.outcome)='PAID')
 ),'Duplicate charge',NULL) duplicateIssue,
@@ -101,13 +103,22 @@ OR (SELECT COUNT(*) FROM LedgerEntry g WHERE g.referenceType=r.refType AND g.ref
 OR IF(r.confirmed IS NULL OR r.channel='test',r.ledger IS NOT NULL OR r.credits<>0,
 l.id IS NULL OR w.organizationId<>r.orgId OR l.type<>'PAYMENT_GRANT' OR NOT(l.referenceId<=>r.id AND l.referenceType<=>r.refType)
 OR l.amountCredits<>r.credits OR r.creditRate IS NULL OR r.creditRate<=0 OR r.credits<>CAST(r.amount AS DECIMAL(40,0))*r.creditRate
-OR (SELECT COUNT(*) FROM LedgerEntry v WHERE v.reversalOfId=r.ledger)<>(r.state='REVERSED')
-OR EXISTS(SELECT 1 FROM LedgerEntry v WHERE v.reversalOfId=r.ledger AND (v.type<>'REVERSAL' OR v.amountCredits<>r.credits OR v.walletId<>l.walletId OR NOT(v.referenceId<=>r.id AND v.referenceType<=>r.refType)))
+OR (r.kind='manual' AND (SELECT COUNT(*) FROM LedgerEntry v WHERE v.reversalOfId=r.ledger)<>(r.state='REVERSED'))
+OR (r.kind='online' AND
+ (SELECT COALESCE(SUM(v.amountCredits),0) FROM LedgerEntry v WHERE v.reversalOfId=r.ledger)
+ <> (SELECT COALESCE(SUM(ev.creditDelta),0) FROM PaymentCaseEvent ev JOIN PaymentCase pc ON pc.id=ev.caseId
+ JOIN PaymentCharge ch ON ch.id=pc.chargeId WHERE ch.paymentId=r.id AND ev.creditDelta>0))
+OR EXISTS(SELECT 1 FROM LedgerEntry v WHERE v.reversalOfId=r.ledger AND (v.type<>'REVERSAL' OR (r.kind='manual' AND v.amountCredits<>r.credits) OR v.amountCredits<=0 OR v.walletId<>l.walletId OR NOT(v.referenceId<=>r.id AND v.referenceType<=>r.refType)))
 ),'Ledger mismatch',NULL) ledgerIssue
 FROM records r LEFT JOIN Organization o ON o.id=r.orgId LEFT JOIN User u ON u.id=o.ownerUserId LEFT JOIN LedgerEntry l ON l.id=r.ledger LEFT JOIN Wallet w ON w.id=l.walletId
 WHERE ${Prisma.join(conditions, " AND ")}
 ), annotated AS (
 SELECT checks.*,CONCAT_WS(' · ',duplicateIssue,ledgerIssue,
+IF(kind='online' AND EXISTS (SELECT 1 FROM PaymentCharge ch WHERE ch.paymentId=checks.id AND
+ (ch.checkResult='UNVERIFIED' OR IF(ch.voided,ch.amountBaisa,ch.refundedBaisa) <>
+ (SELECT COALESCE(SUM(pc.appliedBaisa),0) FROM PaymentCase pc WHERE pc.chargeId=ch.id AND pc.kind<>'DISPUTE')
+ OR EXISTS(SELECT 1 FROM PaymentCase pc WHERE pc.chargeId=ch.id AND (pc.shortfall>0 OR pc.state IN ('UNKNOWN','CONFLICT'))))),
+ 'Return needs review',NULL),
 CASE WHEN kind='inbox' THEN 'Unmatched callback'
 WHEN state='REVIEW' THEN 'Gateway review'
 WHEN state='UNKNOWN' THEN 'Unknown order'

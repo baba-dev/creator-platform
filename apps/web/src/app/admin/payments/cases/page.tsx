@@ -158,15 +158,17 @@ export default async function Cases({
       <section className="rounded-2xl border border-border bg-card p-5 text-sm">
         <h2 className="font-semibold">Paymob collections · Live · All time</h2>
         <div className="mt-3 flex flex-wrap gap-x-8 gap-y-3 tabular-nums">
-          {[
-            ["Gross including verified extra charges", gross],
-            ["Returns and losses", events._sum.moneyDelta ?? 0n],
-            ["Dispute fees", events._sum.feeDelta ?? 0n],
-            ["Net after adjustments", net],
-          ].map(([name, total]) => (
-            <div key={String(name)}>
-              <p className="text-xs text-muted-foreground">{String(name)}</p>
-              <p className="mt-1 font-semibold">{formatBaisa(BigInt(total))}</p>
+          {(
+            [
+              ["Gross including verified extra charges", gross],
+              ["Returns and losses", events._sum.moneyDelta ?? 0n],
+              ["Dispute fees", events._sum.feeDelta ?? 0n],
+              ["Net after adjustments", net],
+            ] as const
+          ).map(([name, total]) => (
+            <div key={name}>
+              <p className="text-xs text-muted-foreground">{name}</p>
+              <p className="mt-1 font-semibold">{formatBaisa(total)}</p>
             </div>
           ))}
         </div>

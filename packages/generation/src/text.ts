@@ -18,6 +18,11 @@ import { db, type Prisma } from "@aiwa/db";
 import { assertAssignableProject } from "@aiwa/organizations";
 import { createBytePlusProvider } from "@aiwa/providers/byteplus";
 import {
+  RATE_LIMITED_CODE,
+  RATE_LIMITED_MESSAGE,
+  requeueRateLimitedJob,
+} from "./rate-limit";
+import {
   ProviderRequestError,
   type MediaGenerationProvider,
   type TextGenerationProvider,
@@ -800,6 +805,19 @@ export async function processTextJob(
         { code: "INVALID_PROVIDER_RESPONSE" },
       );
   } catch (error) {
+    const rateLimit = await requeueRateLimitedJob(job, error);
+    if (rateLimit === "requeued") return;
+    if (rateLimit === "expired") {
+      await failTextJob(
+        id,
+        "SUBMITTED",
+        sponsored
+          ? "The provider is at capacity. Please try again shortly."
+          : RATE_LIMITED_MESSAGE,
+        RATE_LIMITED_CODE,
+      );
+      return;
+    }
     // A provider outcome may be uncertain even when automatically retrying is unsafe.
     // Preserve the original reservation instead of generating a duplicate charge.
     const diagnosticCode =

@@ -12,7 +12,7 @@ Generation integration is exercised in CI with real MariaDB and Redis services.
 
 | Model             | Resolutions | Ratios                                    | Stored output | References | Related outputs                          | Provider prompt optimization               |
 | ----------------- | ----------- | ----------------------------------------- | ------------- | ---------- | ---------------------------------------- | ------------------------------------------ |
-| Seedream 5.0 Lite | 2K, 3K, 4K  | 1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3, 21:9 | PNG           | Up to 14   | Up to the 15-image input/output envelope | Standard                                   |
+| Seedream 5.0 Lite | 2K, 3K, 4K  | 1:1, 4:3, 3:4, 16:9, 9:16, 3:2, 2:3, 21:9 | PNG; 4K JPEG  | Up to 14   | Up to the 15-image input/output envelope | Standard                                   |
 | Seedream 4.5      | 2K, 4K      | Same eight common ratios                  | JPEG          | Up to 14   | Up to the 15-image input/output envelope | Standard                                   |
 | Seedream 4.0      | 1K, 2K, 4K  | Same eight common ratios                  | JPEG          | Up to 14   | Up to the 15-image input/output envelope | Standard; provider also supports fast mode |
 
@@ -64,17 +64,20 @@ package. No server-side dependency installation is required.
    membership on every request; provider URLs and filesystem paths are private.
 
 Definite provider rejection releases credits and the pending storage allocation.
-Storage retries reuse saved output metadata without another generation call.
-Failures are recorded on the job with sanitized storage error codes/messages and
-are retried with queue backoff plus a one-minute redispatch cooldown rather than
-a tight loop. Synchronous provider timeouts and interrupted submissions enter
-MANUAL_REVIEW with credits reserved: BytePlus does not provide a verified
-image-submission idempotency/retrieval guarantee, so retrying could incur
-another provider charge. After 24 hours, unresolved image or voice storage
-failures require review; video tasks enter review after a two-hour recovery
-window. An operator must reconcile the provider outcome before
-refunding/releasing a reservation or restoring PROCESSING for storage recovery;
-do not requeue uncertain submissions.
+A rate-limit response (HTTP 429) is also definite: nothing was accepted or
+billed. Those jobs return to QUEUED for up to ten minutes, then fail and release
+their credits. In a multi-image request, images that fail individually are left
+out of the charge and the successful ones are delivered. Storage retries reuse
+saved output metadata without another generation call. Failures are recorded on
+the job with sanitized storage error codes/messages and are retried with queue
+backoff plus a one-minute redispatch cooldown rather than a tight loop.
+Synchronous provider timeouts and interrupted submissions enter MANUAL_REVIEW
+with credits reserved: BytePlus does not provide a verified image-submission
+idempotency/retrieval guarantee, so retrying could incur another provider
+charge. After 24 hours, unresolved image or voice storage failures require
+review; video tasks enter review after a two-hour recovery window. An operator
+must reconcile the provider outcome before refunding/releasing a reservation or
+restoring PROCESSING for storage recovery; do not requeue uncertain submissions.
 
 The administrative interface provides a purpose-built resolution workflow at
 `/admin/jobs/[jobId]`. Permitted actions are:

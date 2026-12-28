@@ -321,6 +321,33 @@ describe.skipIf(!enabled)("generation with MariaDB and Redis", () => {
     expect(finishedJob.assets[0]?.mimeType).toBe("video/mp4");
   }, 10000);
 
+  it("reserves 4K images as JPEG so they fit the storage limit", async () => {
+    const make = (resolution: string) =>
+      createImageJob(userId, {
+        ...request(),
+        resolution,
+      });
+    const read = async (id: string) => {
+      const job = await db.generationJob.findUniqueOrThrow({
+        where: { id },
+        include: { assets: true },
+      });
+      await db.generationJob.update({
+        where: { id },
+        data: { status: "CANCELLED" },
+      });
+      return job;
+    };
+    const large = await read((await make("4K")).id);
+    expect(large.requestPayload).toMatchObject({ outputFormat: "jpeg" });
+    expect(large.assets[0]).toMatchObject({
+      mimeType: "image/jpeg",
+      objectKey: `${large.id}.jpg`,
+    });
+    const normal = await read((await make("2K")).id);
+    expect(normal.requestPayload).toMatchObject({ outputFormat: "png" });
+    expect(normal.assets[0]).toMatchObject({ mimeType: "image/png" });
+  });
   it("quotes voice by character blocks and finalizes stored MP3 audio", async () => {
     const voiceModel = await db.providerModel.findUniqueOrThrow({
       where: {

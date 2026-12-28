@@ -1285,6 +1285,7 @@ describe("BytePlus provider adapter", () => {
       ],
       temperature: 0.7,
       max_tokens: 1024,
+      thinking: { type: "disabled" },
     });
   });
 

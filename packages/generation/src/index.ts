@@ -553,7 +553,9 @@ export async function createImageJob(userId: string, raw: unknown) {
       : {}),
     aspectRatio: input.aspectRatio,
     resolution: input.resolution,
-    outputFormat: "png",
+    // A photographic 4K PNG can exceed MAX_IMAGE_BYTES after it has been paid
+    // for, so the largest tier is delivered as JPEG.
+    outputFormat: input.resolution === "4K" ? "jpeg" : "png",
     watermark: false,
     outputCount: input.outputCount,
     referenceAssetIds: input.referenceAssetIds,
@@ -838,6 +840,7 @@ export async function createImageJob(userId: string, raw: unknown) {
         jobId: job.id,
       });
       const isJpegDefault =
+        payload.outputFormat === "jpeg" ||
         model.providerModelId === "seedream-4-5-251128" ||
         model.providerModelId === "seedream-4-0-250828";
       const extension = isJpegDefault ? "jpg" : "png";

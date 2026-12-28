@@ -28,6 +28,7 @@
     "@aiwa/orchestration": "workspace:*",
     "@aiwa/payments": "workspace:*",
     "@aiwa/providers": "workspace:*",
+    "@aiwa/validation": "workspace:*",
     "@prisma/client": "6.19.3",
     "bullmq": "6.3.5",
     "ioredis": "^5.8.1",

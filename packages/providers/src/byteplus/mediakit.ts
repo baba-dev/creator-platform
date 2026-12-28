@@ -278,7 +278,7 @@ const asyncSubmitSchema = z
         param: z.string().max(128).optional(),
       })
       .passthrough()
-      .optional(),
+      .nullish(),
   })
   .passthrough();
 
@@ -288,7 +288,7 @@ const taskSchema = z
     task_id: z.string().trim().min(1).max(191).optional(),
     request_id: z.string().trim().min(1).max(191).optional(),
     status: z.string().trim().min(1).max(64).optional(),
-    result: objectSchema.optional(),
+    result: objectSchema.nullish(),
     error: z
       .object({
         code: z.string().max(128).optional(),
@@ -296,7 +296,7 @@ const taskSchema = z
         message: z.string().max(2_000).optional(),
       })
       .passthrough()
-      .optional(),
+      .nullish(),
   })
   .passthrough();
 
@@ -599,7 +599,7 @@ export function createBytePlusMediaKitProvider(
         providerTaskId: body.task_id ?? providerTaskId,
         providerRequestId: body.request_id,
         status,
-        result: body.result,
+        result: body.result ?? undefined,
         errorCode: body.error?.code,
       };
     },

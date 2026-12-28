@@ -437,6 +437,7 @@ async function renderSection(
           (task) => STUDIO_TASK_LABELS[task] ?? task,
         ),
         runtimeConfigured: runtime.configured,
+        retired: runtime.reason === "MODEL_RETIRED",
         customerCreditsLabel,
         customerCreditsValue,
         providerCostMicroUsdLabel,

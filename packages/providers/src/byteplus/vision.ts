@@ -175,6 +175,14 @@ function retryableBusinessCode(code: number): boolean {
   return [50429, 50430, 50500, 50501].includes(code);
 }
 
+/** 504[1x]/505[1x]: input or output moderation rejected the task. */
+function isModerationFailure(error: unknown): error is ProviderRequestError {
+  return (
+    error instanceof ProviderRequestError &&
+    /^VISION_50[45]1\d$/.test(error.code ?? "")
+  );
+}
+
 function businessError(code: number, httpStatus: number): ProviderRequestError {
   return new ProviderRequestError(
     `BytePlus Vision request failed (${code})`,
@@ -182,7 +190,10 @@ function businessError(code: number, httpStatus: number): ProviderRequestError {
       httpStatus === 408 ||
       httpStatus === 429 ||
       httpStatus >= 500,
-    { code: `VISION_${code}` },
+    {
+      code: `VISION_${code}`,
+      rateLimited: httpStatus === 429 || code === 50429 || code === 50430,
+    },
   );
 }
 
@@ -347,10 +358,19 @@ export async function getOmniHumanVisionJob(
   providerRequestId: string,
 ): Promise<ProviderJob> {
   const taskId = parseVisionTaskId(providerRequestId);
-  const response = await visionRequest(config, "CVGetResult", {
-    req_key: OMNIHUMAN_REQ_KEY,
-    task_id: taskId,
-  });
+  let response: z.infer<typeof visionEnvelopeSchema>;
+  try {
+    response = await visionRequest(config, "CVGetResult", {
+      req_key: OMNIHUMAN_REQ_KEY,
+      task_id: taskId,
+    });
+  } catch (error) {
+    // Vision reports a moderated task through the result envelope, not through
+    // a task status. Polling again can never succeed.
+    if (isModerationFailure(error))
+      return { providerRequestId, status: "failed", errorCode: error.code };
+    throw error;
+  }
   const data = resultDataSchema.safeParse(response.data);
   if (!data.success) {
     throw new ProviderRequestError(

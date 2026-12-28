@@ -877,7 +877,7 @@ export async function storeVideo(
   bytes: Buffer,
   organizationId?: string,
   assetId?: string,
-  mimeType: "video/mp4" | "video/webm" = "video/mp4",
+  mimeType: "video/mp4" | "video/webm" | "video/quicktime" = "video/mp4",
 ) {
   if (organizationId) {
     if (!assetId) {

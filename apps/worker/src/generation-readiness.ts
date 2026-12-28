@@ -111,8 +111,13 @@ export function inspectModel(
     row.providerModelId !== id
   )
     issues.push("MODEL_MISMATCH");
-  if (!getProviderRuntimeReadiness(row, env).configured)
-    issues.push("PROVIDER_UNAVAILABLE");
+  const runtime = getProviderRuntimeReadiness(row, env);
+  if (!runtime.configured)
+    issues.push(
+      runtime.reason === "MODEL_RETIRED"
+        ? "MODEL_RETIRED"
+        : "PROVIDER_UNAVAILABLE",
+    );
   const caps = (
     row.capabilities &&
     typeof row.capabilities === "object" &&

@@ -21,6 +21,11 @@ import {
   type MediaGenerationProvider,
 } from "@aiwa/providers";
 import { requireMembership } from "./index";
+import {
+  RATE_LIMITED_CODE,
+  RATE_LIMITED_MESSAGE,
+  requeueRateLimitedJob,
+} from "./rate-limit";
 import { resolvePresetVoice } from "./voices";
 import { compileCreativeLocaleMediaPrompt } from "./locale";
 import { issueProviderMediaGrant } from "./provider-media-grant";
@@ -528,6 +533,12 @@ export async function processVideoSubmitJob(
       });
       return;
     }
+    const rateLimit = await requeueRateLimitedJob(job, error);
+    if (rateLimit === "requeued") return;
+    if (rateLimit === "expired") {
+      await failJob(id, RATE_LIMITED_MESSAGE, "SUBMITTED", RATE_LIMITED_CODE);
+      return;
+    }
     if (
       error instanceof ProviderConfigurationError ||
       (error instanceof ProviderRequestError && !error.retryable)
@@ -727,6 +738,7 @@ export async function processVideoPollJob(
       bytes,
       job.organizationId,
       videoAssetForStorage.id,
+      outputFormat === "mov" ? "video/quicktime" : "video/mp4",
     );
   } catch (error) {
     await recordStorageFailure(id, error, "video");
@@ -1136,6 +1148,12 @@ export async function processImageJob(
       });
       if (!persistedProviderResult.count) return;
     } catch (error) {
+      const rateLimit = await requeueRateLimitedJob(job, error);
+      if (rateLimit === "requeued") return;
+      if (rateLimit === "expired") {
+        await failJob(id, RATE_LIMITED_MESSAGE, "SUBMITTED", RATE_LIMITED_CODE);
+        return;
+      }
       if (
         error instanceof ProviderConfigurationError ||
         (error instanceof ProviderRequestError && !error.retryable)
@@ -1841,6 +1859,9 @@ export async function processVoiceJob(
       seedAudioSubtitle = rawSubtitle as Prisma.InputJsonObject;
   } catch (error) {
     if (error instanceof SeedAudioPartialGenerationError) {
+      // Finished segments are checkpointed, so a throttled run can resume.
+      if ((await requeueRateLimitedJob(job, error.cause)) === "requeued")
+        return;
       await db.generationJob.updateMany({
         where: { id, status: "SUBMITTED" },
         data: {
@@ -1856,6 +1877,12 @@ export async function processVoiceJob(
           errorMessage: error.message,
         },
       });
+      return;
+    }
+    const rateLimit = await requeueRateLimitedJob(job, error);
+    if (rateLimit === "requeued") return;
+    if (rateLimit === "expired") {
+      await failJob(id, RATE_LIMITED_MESSAGE, "SUBMITTED", RATE_LIMITED_CODE);
       return;
     }
     if (

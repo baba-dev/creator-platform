@@ -691,6 +691,28 @@ describe("durable text generation billing", () => {
     );
   });
 
+  it("requeues a rate-limited request without holding it for review", async () => {
+    mocks.db.generationJob.findUniqueOrThrow.mockResolvedValue(
+      queuedJob({ queuedAt: new Date() }),
+    );
+    await processTextJob("job_text_1", {
+      ...providerResponse(),
+      submit: vi.fn().mockRejectedValue(
+        new ProviderRequestError("busy", true, {
+          code: "HTTP_429",
+          rateLimited: true,
+        }),
+      ),
+    });
+    expect(mocks.credits.releaseOrRefundCredits).not.toHaveBeenCalled();
+    expect(mocks.db.generationJob.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: { id: "job_text_1", status: "SUBMITTED" },
+        data: expect.objectContaining({ status: "QUEUED", submittedAt: null }),
+      }),
+    );
+  });
+
   it("releases credits if the model is disabled before submission", async () => {
     mocks.db.generationJob.findUniqueOrThrow.mockResolvedValue(queuedJob());
     mocks.db.providerModel.findUnique.mockResolvedValue({ enabled: false });

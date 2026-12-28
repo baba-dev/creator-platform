@@ -1,9 +1,20 @@
 export type ProviderRuntimeReadiness = {
   configured: boolean;
-  reason: "READY" | "MISSING_CREDENTIALS";
+  reason: "READY" | "MISSING_CREDENTIALS" | "MODEL_RETIRED";
 };
 
 export type ProviderEnvironment = Readonly<Record<string, string | undefined>>;
+
+/**
+ * BytePlus deactivated these IDs on 11 November 2026. Rows and history stay,
+ * but no surface may offer or submit them.
+ * https://docs.byteplus.com/en/docs/ModelArk/model-deprecation-notice
+ */
+const RETIRED_BYTEPLUS_MODEL_IDS: ReadonlySet<string> = new Set([
+  "seed-1-8-251228",
+  "seed-1-6-250915",
+  "seed-1-6-flash-250715",
+]);
 
 type ReadinessInput = {
   provider: string;
@@ -21,6 +32,12 @@ export function getProviderRuntimeReadiness(
 ): ProviderRuntimeReadiness {
   const provider = input.provider.toUpperCase();
   const mediaKind = input.mediaKind.toUpperCase();
+
+  if (
+    provider === "BYTEPLUS" &&
+    RETIRED_BYTEPLUS_MODEL_IDS.has(input.providerModelId)
+  )
+    return { configured: false, reason: "MODEL_RETIRED" };
 
   let ready = false;
   switch (provider) {

@@ -39,6 +39,11 @@ function snapshot(
   };
   return { descriptor, row };
 }
+const RETIRED = new Set([
+  "seed-1-8-251228",
+  "seed-1-6-250915",
+  "seed-1-6-flash-250715",
+]);
 it("checks every registered provider and has task coverage for the launch catalog", () => {
   const coverage = new Set<string>();
   for (const d of VERIFIED_ALL_MODELS) {
@@ -46,7 +51,7 @@ it("checks every registered provider and has task coverage for the launch catalo
     expect(
       missingSubmissionProvider({ status: "QUEUED", providerModel: row }, env),
       d.id,
-    ).toBe(false);
+    ).toBe(RETIRED.has(d.id));
     expect(
       missingSubmissionProvider({ status: "QUEUED", providerModel: row }, {}),
       d.id,
@@ -83,6 +88,13 @@ it("checks every registered provider and has task coverage for the launch catalo
         }
       : { ...price, pricingDimension };
     const result = inspectModel(d, { ...row, priceVersions: [published] }, env);
+    if (RETIRED.has(d.id)) {
+      expect(result, d.id).toMatchObject({
+        issues: ["MODEL_RETIRED"],
+        tasks: [],
+      });
+      continue;
+    }
     expect(result.issues, d.id).toEqual([]);
     for (const task of result.tasks) coverage.add(task);
   }

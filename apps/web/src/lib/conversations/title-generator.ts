@@ -57,7 +57,7 @@ Rules:
 1. Title must be strictly 3 to 7 words.
 2. Describe the project or subject matter directly (e.g., "Omani Desert Product Shoot", "Toy Store Mascot Character", "Ramadan Perfume Campaign").
 3. NEVER repeat instructions (do NOT say "User Wants An Image" or "Create A Photograph").
-4. Return ONLY the title text in plain text. No quotes, no preamble, no markdown formatting.`;
+4. Return ONLY a JSON object of the form {"title":"..."}. No preamble, no markdown formatting.`;
 
 /**
  * Asynchronously generates an AI title using NVIDIA Nemotron Nano with sponsored: true.

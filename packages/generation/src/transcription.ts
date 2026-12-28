@@ -13,6 +13,11 @@ import {
 import type { GroqProvider } from "@aiwa/providers/groq";
 
 import { failJob } from "./process";
+import {
+  RATE_LIMITED_CODE,
+  RATE_LIMITED_MESSAGE,
+  requeueRateLimitedJob,
+} from "./rate-limit";
 
 const MAX_OUTPUT_BYTES = 1_000_000;
 
@@ -20,6 +25,47 @@ function payloadObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+const TRANSCRIPTION_EXTENSIONS: Readonly<Record<string, string>> = {
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/ogg": "ogg",
+  "audio/flac": "flac",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/webm": "webm",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+};
+
+/**
+ * Groq accepts files by extension. Generated assets have no original filename,
+ * and QuickTime shares MP4's container family but is not an accepted name.
+ */
+export function transcriptionUpload(source: {
+  id: string;
+  mimeType: string;
+  originalFilename: string | null;
+}): { filename: string; mimeType: string } {
+  const mimeType =
+    source.mimeType === "video/quicktime" ? "video/mp4" : source.mimeType;
+  if (
+    source.originalFilename &&
+    /\.(flac|mp3|mp4|mpeg|mpga|m4a|ogg|wav|webm)$/i.test(
+      source.originalFilename,
+    )
+  )
+    return { filename: source.originalFilename, mimeType };
+  const extension = TRANSCRIPTION_EXTENSIONS[mimeType];
+  return {
+    filename: extension
+      ? `${source.id}.${extension}`
+      : (source.originalFilename ?? source.id),
+    mimeType,
+  };
 }
 
 function safeCaptionText(value: string): string {
@@ -205,8 +251,7 @@ export async function processTranscriptionJob(
       idempotencyKey: job.idempotencyKey,
       modelId: job.providerModel.providerModelId,
       audioBytes,
-      filename: source.originalFilename ?? `${source.id}.media`,
-      mimeType: source.mimeType,
+      ...transcriptionUpload(source),
       language: transcriptionLanguageHint(
         payload.language,
         payload.localeIntent,
@@ -221,6 +266,12 @@ export async function processTranscriptionJob(
       );
     }
   } catch (error) {
+    const rateLimit = await requeueRateLimitedJob(job, error);
+    if (rateLimit === "requeued") return;
+    if (rateLimit === "expired") {
+      await failJob(id, RATE_LIMITED_MESSAGE, "SUBMITTED", RATE_LIMITED_CODE);
+      return;
+    }
     if (
       error instanceof ProviderConfigurationError ||
       (error instanceof ProviderRequestError && !error.retryable)

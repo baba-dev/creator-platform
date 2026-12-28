@@ -871,6 +871,27 @@ export const VERIFIED_BYTEPLUS_MODELS: readonly ProviderModelDescriptor[] = [
   },
 ];
 
+/**
+ * Seed 2.x thinks by default. ModelArk leaves chain-of-thought out of
+ * `max_tokens` but bills it as completion tokens, so a thinking response can
+ * cost more than the credits reserved from `max_tokens` and would then be held
+ * for manual review instead of reaching the customer.
+ */
+const THINKING_TOGGLE_MODEL_IDS: ReadonlySet<string> = new Set([
+  "dola-seed-2-1-turbo-260628",
+  "seed-2-0-pro-260328",
+  "seed-2-0-lite-260428",
+  "seed-2-0-mini-260428",
+  "seed-2-0-code-preview-260328",
+]);
+
+const EXTENSION_INSTRUCTIONS = {
+  BEFORE:
+    "Extend the source video backward in time: show what happens immediately before its first frame.",
+  AFTER:
+    "Extend the source video forward in time: continue the story from its last frame.",
+} as const;
+
 const textResponseSchema = z.object({
   id: providerIdentifierSchema.optional(),
   choices: z
@@ -898,10 +919,24 @@ const textResponseSchema = z.object({
     .optional(),
 });
 
+const imageErrorSchema = z.object({
+  code: providerErrorCodeSchema.optional().catch(undefined),
+});
+
 const imageResponseSchema = z.object({
   id: providerIdentifierSchema.optional(),
-  data: z.array(z.object({ url: httpsUrlSchema })).min(1),
-  usage: z.record(z.string(), z.unknown()).optional(),
+  // One image in a batch can fail on its own; its entry then holds `error`
+  // instead of `url`. When nothing was generated the error is at top level.
+  data: z
+    .array(
+      z.union([
+        z.object({ url: httpsUrlSchema }),
+        z.object({ error: imageErrorSchema }),
+      ]),
+    )
+    .nullish(),
+  error: imageErrorSchema.nullish(),
+  usage: z.record(z.string(), z.unknown()).nullish(),
 });
 
 const videoCreateResponseSchema = z.object({ id: providerIdentifierSchema });
@@ -911,16 +946,17 @@ const videoTaskResponseSchema = z.object({
   status: z.string().min(1),
   content: z
     .object({
-      video_url: httpsUrlSchema.optional(),
-      last_frame_url: httpsUrlSchema.optional(),
+      video_url: httpsUrlSchema.nullish(),
+      last_frame_url: httpsUrlSchema.nullish(),
     })
-    .optional(),
+    .nullish(),
+  // ModelArk documents `error: null` for tasks that did not fail.
   error: z
     .object({
-      code: providerErrorCodeSchema.optional(),
+      code: providerErrorCodeSchema.optional().catch(undefined),
     })
-    .optional(),
-  usage: z.record(z.string(), z.unknown()).optional(),
+    .nullish(),
+  usage: z.record(z.string(), z.unknown()).nullish(),
 });
 
 const speechChunkSchema = z.object({
@@ -1153,7 +1189,7 @@ export function mapBytePlusError(
   return new ProviderRequestError(
     `BytePlus request failed with status ${status}${suffix}`,
     retryable,
-    { code: safeCode ?? `HTTP_${status}` },
+    { code: safeCode ?? `HTTP_${status}`, rateLimited: status === 429 },
   );
 }
 
@@ -1481,7 +1517,12 @@ export function createBytePlusProvider(
               headers: modelArkHeaders,
               body: JSON.stringify({
                 model: resolvedModelId,
-                prompt: input.data.prompt,
+                // In `auto` mode the model infers the batch size from the prompt;
+                // max_images is only a ceiling.
+                prompt:
+                  input.data.outputCount > 1
+                    ? `${input.data.prompt}\n\nGenerate a set of ${input.data.outputCount} images.`
+                    : input.data.prompt,
                 size: mapAspectRatioToSize(
                   input.data.aspectRatio,
                   input.data.resolution,
@@ -1521,6 +1562,25 @@ export function createBytePlusProvider(
           );
           await assertSuccessfulResponse(response);
           const data = await parseJsonResponse(response, imageResponseSchema);
+          const outputUrls: string[] = [];
+          let outputError = data.error ?? undefined;
+          for (const item of data.data ?? []) {
+            if ("url" in item) outputUrls.push(item.url);
+            else outputError ??= item.error;
+          }
+          if (outputUrls.length === 0) {
+            throw outputError
+              ? new ProviderRequestError(
+                  "BytePlus rejected every image in the request",
+                  false,
+                  { code: outputError.code ?? "PROVIDER_REJECTED" },
+                )
+              : new ProviderRequestError(
+                  "BytePlus returned an invalid response shape",
+                  true,
+                  { code: "INVALID_PROVIDER_RESPONSE" },
+                );
+          }
           const providerRequestId =
             data.id ?? stableRequestId("image", submission.idempotencyKey);
           logger.info("BytePlus image generation succeeded", {
@@ -1530,8 +1590,8 @@ export function createBytePlusProvider(
           return {
             providerRequestId,
             status: "succeeded",
-            outputUrls: data.data.map((item) => item.url),
-            rawUsage: data.usage,
+            outputUrls,
+            rawUsage: data.usage ?? undefined,
           };
         }
 
@@ -1643,6 +1703,15 @@ export function createBytePlusProvider(
                   ? "reference"
                   : undefined;
 
+          // Only Seedance 2.5 accepts an explicit task type and output format.
+          // Seedance 2.0 infers the task from the prompt and returns MP4.
+          const isSeedance25 = resolvedModelId.startsWith(
+            "dreamina-seedance-2-5-",
+          );
+          const prompt =
+            input.data.workflow === "EXTEND"
+              ? `${EXTENSION_INSTRUCTIONS[input.data.extensionDirection ?? "AFTER"]} ${input.data.prompt}`
+              : input.data.prompt;
           const requestBody =
             input.data.workflow === "DRAFT_FINAL"
               ? {
@@ -1660,11 +1729,8 @@ export function createBytePlusProvider(
                 }
               : {
                   model: submission.modelId,
-                  content: [
-                    { type: "text", text: input.data.prompt },
-                    ...mediaContent,
-                  ],
-                  ...(omniTaskType
+                  content: [{ type: "text", text: prompt }, ...mediaContent],
+                  ...(isSeedance25 && omniTaskType
                     ? { omni_reference_task_type: omniTaskType }
                     : {}),
                   resolution:
@@ -1675,7 +1741,9 @@ export function createBytePlusProvider(
                   duration: input.data.durationSeconds,
                   generate_audio: input.data.generateAudio,
                   watermark: input.data.watermark,
-                  output_format: input.data.outputFormat,
+                  ...(isSeedance25
+                    ? { output_format: input.data.outputFormat }
+                    : {}),
                   return_last_frame: input.data.returnLastFrame,
                   ...(input.data.workflow === "DRAFT" ? { draft: true } : {}),
                   ...(input.data.seed === undefined
@@ -2006,6 +2074,9 @@ export function createBytePlusProvider(
                 messages: input.data.messages,
                 temperature: input.data.temperature,
                 max_tokens: input.data.maxTokens,
+                ...(THINKING_TOGGLE_MODEL_IDS.has(submission.modelId)
+                  ? { thinking: { type: "disabled" } }
+                  : {}),
                 ...(input.data.topP !== undefined
                   ? { top_p: input.data.topP }
                   : {}),
@@ -2096,8 +2167,8 @@ export function createBytePlusProvider(
         providerRequestId: data.id,
         status,
         outputUrls: outputUrl ? [outputUrl] : undefined,
-        lastFrameUrl: data.content?.last_frame_url,
-        rawUsage: data.usage,
+        lastFrameUrl: data.content?.last_frame_url ?? undefined,
+        rawUsage: data.usage ?? undefined,
         errorCode:
           status === "failed"
             ? (data.error?.code ??

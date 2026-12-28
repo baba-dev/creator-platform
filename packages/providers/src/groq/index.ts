@@ -126,7 +126,11 @@ export function mapGroqError(
   return new ProviderRequestError(
     `Groq request failed with status ${status}`,
     retryable,
-    { code: safeCode ?? `HTTP_${status}`, stage: "response_headers" },
+    {
+      code: safeCode ?? `HTTP_${status}`,
+      stage: "response_headers",
+      rateLimited: status === 429,
+    },
   );
 }
 

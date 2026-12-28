@@ -34,7 +34,7 @@ const chatCompletionResponseSchema = z.object({
       z.object({
         message: z.object({
           role: z.string(),
-          content: z.string().nullable(),
+          content: z.string().nullish(),
         }),
         finish_reason: z.string().nullable().optional(),
       }),
@@ -48,6 +48,25 @@ const chatCompletionResponseSchema = z.object({
     })
     .optional(),
 });
+
+/**
+ * `max_tokens` caps thinking and visible text together, and the default effort
+ * can spend a short budget before any text is written.
+ */
+const REASONING_EFFORT = "low";
+
+/** Thinking is billed as output, but only `total_tokens` includes it. */
+function billableOutput(usage: {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+}): number | undefined {
+  if (usage.completion_tokens === undefined) return undefined;
+  return Math.max(
+    usage.completion_tokens,
+    (usage.total_tokens ?? 0) - (usage.prompt_tokens ?? 0),
+  );
+}
 
 const geminiErrorSchema = z.object({
   error: z
@@ -111,7 +130,11 @@ export function mapGeminiError(
       ? "Gemini returned HTTP 404. Verify the selected model is accessible to the configured API key and GEMINI_BASE_URL points to /v1beta/openai."
       : `Gemini request failed with status ${status}`,
     retryable,
-    { code: safeCode ?? `HTTP_${status}`, stage: "response_headers" },
+    {
+      code: safeCode ?? `HTTP_${status}`,
+      stage: "response_headers",
+      rateLimited: status === 429,
+    },
   );
 }
 
@@ -291,6 +314,7 @@ export function createGeminiProvider(
             ],
             temperature: 0.2,
             max_tokens: input.maxTokens ?? 2048,
+            reasoning_effort: REASONING_EFFORT,
             stream: false,
             response_format: { type: "json_object" },
           }),
@@ -345,7 +369,7 @@ export function createGeminiProvider(
         providerRequestId: parsed.data.id,
         content: contentJson,
         inputTokens: parsed.data.usage?.prompt_tokens,
-        outputTokens: parsed.data.usage?.completion_tokens,
+        outputTokens: parsed.data.usage && billableOutput(parsed.data.usage),
       };
     },
 
@@ -357,6 +381,7 @@ export function createGeminiProvider(
         model: modelId,
         messages: input.messages,
         temperature: input.temperature ?? 0.7,
+        reasoning_effort: REASONING_EFFORT,
         stream: false,
       };
 
@@ -423,7 +448,7 @@ export function createGeminiProvider(
         usage: parsed.data.usage
           ? {
               promptTokens: parsed.data.usage.prompt_tokens ?? 0,
-              completionTokens: parsed.data.usage.completion_tokens ?? 0,
+              completionTokens: billableOutput(parsed.data.usage) ?? 0,
               totalTokens: parsed.data.usage.total_tokens ?? 0,
             }
           : undefined,

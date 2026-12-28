@@ -467,6 +467,7 @@ describe("video processing", () => {
       Buffer.from("mp4"),
       "org1",
       "asset1",
+      "video/mp4",
     );
     expect(mocks.storeVideo.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.capture.mock.invocationCallOrder[0]!,
@@ -1527,6 +1528,71 @@ describe("voice processing", () => {
           status: "SUCCEEDED",
           actualProviderCostMicroUsd: 330n,
         }),
+      }),
+    );
+  });
+});
+
+describe("provider rate limiting", () => {
+  const limited = () =>
+    new ProviderRequestError("busy", true, {
+      code: "ModelAccountRpmRateLimitExceeded",
+      rateLimited: true,
+    });
+  const queuedImage = (queuedAt: Date) => ({
+    ...base,
+    status: "QUEUED",
+    queuedAt,
+  });
+
+  it("returns a rate-limited submission to the queue instead of review", async () => {
+    const p = provider();
+    vi.mocked(p.submit).mockRejectedValue(limited());
+    mocks.db.generationJob.findUniqueOrThrow.mockResolvedValue(
+      queuedImage(new Date()),
+    );
+    await processImageJob("job1", p);
+    expect(mocks.db.generationJob.updateMany).toHaveBeenLastCalledWith({
+      where: { id: "job1", status: "SUBMITTED" },
+      data: {
+        status: "QUEUED",
+        submittedAt: null,
+        errorCode: "PROVIDER_RATE_LIMITED",
+      },
+    });
+    expect(mocks.release).not.toHaveBeenCalled();
+  });
+
+  it("releases credits once the rate limit outlasts the retry window", async () => {
+    const p = provider();
+    vi.mocked(p.submit).mockRejectedValue(limited());
+    const tx = transaction("SUBMITTED");
+    mocks.db.generationJob.findUniqueOrThrow.mockResolvedValue(
+      queuedImage(new Date(Date.now() - 60 * 60_000)),
+    );
+    await processImageJob("job1", p);
+    expect(mocks.release).toHaveBeenCalledOnce();
+    expect(tx.generationJob.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "FAILED",
+          errorCode: "PROVIDER_RATE_LIMITED",
+        }),
+      }),
+    );
+  });
+
+  it("requeues a rate-limited video submission", async () => {
+    const p = provider();
+    vi.mocked(p.submit).mockRejectedValue(limited());
+    mocks.db.generationJob.findUniqueOrThrow.mockResolvedValue({
+      ...queuedImage(new Date()),
+      providerModel: { providerModelId: "dreamina-seedance-2-0-260128" },
+    });
+    await processVideoSubmitJob("job1", p);
+    expect(mocks.db.generationJob.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "QUEUED" }),
       }),
     );
   });

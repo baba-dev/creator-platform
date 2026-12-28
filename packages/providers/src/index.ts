@@ -137,14 +137,21 @@ export class ProviderRequestError extends Error {
     options?: ErrorOptions & {
       readonly code?: string;
       readonly stage?: SubmissionStage;
+      readonly rateLimited?: boolean;
     },
   ) {
     super(message, options);
     this.code = options?.code;
     this.stage = options?.stage;
+    this.rateLimited = options?.rateLimited === true;
   }
 
   readonly code?: string;
+  /**
+   * The provider answered with a rate-limit rejection. Unlike a timeout or a
+   * 5xx, nothing was accepted or billed, so resubmission is safe.
+   */
+  readonly rateLimited: boolean;
   readonly stage?: SubmissionStage;
 }
 

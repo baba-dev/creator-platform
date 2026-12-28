@@ -32,6 +32,7 @@ export interface ModelCatalogRow {
   availableTasks: string[];
   availableTaskLabels: string[];
   runtimeConfigured: boolean;
+  retired: boolean;
   customerCreditsLabel: string;
   customerCreditsValue: number | null;
   providerCostMicroUsdLabel: string;
@@ -816,7 +817,11 @@ export function ModelCatalogTable({
                   <StatusBadge
                     tone={row.runtimeConfigured ? "success" : "warning"}
                   >
-                    {row.runtimeConfigured ? "Ready" : "Credentials missing"}
+                    {row.retired
+                      ? "Retired by provider"
+                      : row.runtimeConfigured
+                        ? "Ready"
+                        : "Credentials missing"}
                   </StatusBadge>
                 </td>
 

@@ -362,6 +362,18 @@ export default async function Payments({
         </span>
         <Icon name="arrow" className="size-5 shrink-0 text-primary" />
       </Link>
+      <Link
+        href={"/admin/payments/documents" as Route}
+        className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-card p-4 text-sm hover:border-primary"
+      >
+        <span>
+          <b>Receipts & delivery</b>
+          <span className="mt-1 block text-xs text-muted-foreground">
+            Check missing records, PDF generation and email delivery
+          </span>
+        </span>
+        <Icon name="arrow" className="size-5 text-primary" />
+      </Link>
       <Gateway />
       <section className="overflow-hidden rounded-3xl border border-border bg-card">
         <header className="flex flex-wrap items-center justify-between gap-3 p-5">

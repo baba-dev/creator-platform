@@ -1,3 +1,4 @@
+import { runBillingPdfs } from "./billing-pdf";
 import { reconcilePayments, runPaymentCases } from "@aiwa/payments";
 import { publishScheduled, reconcileLearnConversions } from "@aiwa/learn";
 import { enqueueTerminalPush, reconcileTerminalPush } from "./web-push";
@@ -38,7 +39,7 @@ import {
   reconcileRecentTextChatProjections,
 } from "@aiwa/generation";
 import { processProviderToolExecution } from "@aiwa/generation/media-tools";
-import { mailJobId } from "@aiwa/mail";
+import { mailJobId, dispatchBillingMail } from "@aiwa/mail";
 import {
   closeSmtpTransport,
   processMailMessage,
@@ -1050,6 +1051,11 @@ async function dispatchMail() {
       });
     }
 
+    try {
+      await dispatchBillingMail(env.APP_URL);
+    } catch {
+      log("error", "Billing notices deferred");
+    }
     const rows = await db.mailMessage.findMany({
       where: {
         OR: [
@@ -1072,8 +1078,12 @@ async function dispatchMail() {
           await existing.remove();
         } else {
           if (row.status !== "QUEUED") {
-            await db.mailMessage.update({
-              where: { id: row.id },
+            await db.mailMessage.updateMany({
+              where: {
+                id: row.id,
+                status: row.status,
+                attemptCount: row.attemptCount,
+              },
               data: { status: "QUEUED", queuedAt: new Date() },
             });
           }
@@ -1090,8 +1100,12 @@ async function dispatchMail() {
           removeOnFail: 100,
         },
       );
-      await db.mailMessage.update({
-        where: { id: row.id },
+      await db.mailMessage.updateMany({
+        where: {
+          id: row.id,
+          status: row.status,
+          attemptCount: row.attemptCount,
+        },
         data: { status: "QUEUED", queuedAt: new Date() },
       });
     }
@@ -1476,6 +1490,22 @@ function schedule(
   run();
 }
 schedule("mail", dispatchMail, 5_000);
+let billingBusy = false;
+schedule(
+  "maintenance",
+  async () => {
+    if (billingBusy || isShuttingDown) return;
+    billingBusy = true;
+    try {
+      await runBillingPdfs(() => isShuttingDown);
+    } catch {
+      log("error", "Receipt rendering deferred");
+    } finally {
+      billingBusy = false;
+    }
+  },
+  15000,
+);
 let checkingCases = false;
 schedule(
   "maintenance",

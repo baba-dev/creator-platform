@@ -1,3 +1,8 @@
+import {
+  currentBillingRecipient,
+  billingPaused,
+  deliveryAudit,
+} from "./billing";
 import { createHash } from "node:crypto";
 import type { ServerEnv } from "@aiwa/config";
 import { db } from "@aiwa/db";
@@ -105,6 +110,7 @@ export async function processMailMessage(
   id: string,
   attemptNumber: number,
   maxAttempts: number,
+  deliver: typeof sendMailViaSmtp = sendMailViaSmtp,
 ): Promise<{ sent: boolean; terminal: boolean }> {
   const current = await db.mailMessage.findUnique({ where: { id } });
   if (!current) return { sent: false, terminal: true };
@@ -125,8 +131,40 @@ export async function processMailMessage(
   if (claimed.count !== 1) return { sent: false, terminal: false };
 
   const message = await db.mailMessage.findUniqueOrThrow({ where: { id } });
+  const billing = message.template.startsWith("billing.v2.");
+  if (billing) {
+    if (billingPaused()) {
+      await db.mailMessage.update({
+        where: { id },
+        data: {
+          status: "RETRY",
+          nextAttemptAt: new Date(Date.now() + 300000),
+          sendingAt: null,
+          attemptCount: { decrement: 1 },
+        },
+      });
+      return { sent: false, terminal: false };
+    }
+    if (!(await currentBillingRecipient(id, message.recipient))) {
+      await db.$transaction(async (tx) => {
+        await tx.mailMessage.update({
+          where: { id },
+          data: {
+            status: "SUPPRESSED",
+            sendingAt: null,
+            textBody: "[suppressed]",
+            htmlBody: "[suppressed]",
+          },
+        });
+        await deliveryAudit(tx, id, "suppressed");
+      });
+      return { sent: false, terminal: true };
+    }
+    await deliveryAudit(db, id, "sending");
+  }
+  let accepted = false;
   try {
-    const result = await sendMailViaSmtp(env, {
+    const result = await deliver(env, {
       kind: message.kind,
       to: message.recipient,
       subject: message.subject,
@@ -134,26 +172,41 @@ export async function processMailMessage(
       html: message.htmlBody,
       messageId: `<mail-${message.id}@creator.aiwamediagroup.com>`,
     });
-    await db.mailMessage.update({
-      where: { id },
-      data: {
-        status: "SENT",
-        providerMessageId: result.providerMessageId,
-        sentAt: new Date(),
-        nextAttemptAt: null,
-        sendingAt: null,
-        textBody: message.sensitive
-          ? "[redacted after delivery]"
-          : message.textBody,
-        htmlBody: message.sensitive
-          ? "[redacted after delivery]"
-          : message.htmlBody,
-      },
+    accepted = true;
+    await db.$transaction(async (tx) => {
+      await tx.mailMessage.update({
+        where: { id },
+        data: {
+          status: "SENT",
+          providerMessageId: result.providerMessageId,
+          sentAt: new Date(),
+          nextAttemptAt: null,
+          sendingAt: null,
+          textBody: message.sensitive
+            ? "[redacted after delivery]"
+            : message.textBody,
+          htmlBody: message.sensitive
+            ? "[redacted after delivery]"
+            : message.htmlBody,
+        },
+      });
+      if (billing) await deliveryAudit(tx, id, "smtp_accepted");
     });
     return { sent: true, terminal: true };
   } catch (error) {
     const failure = classifySmtpFailure(error);
-    const terminal = !failure.retryable || attemptNumber >= maxAttempts;
+    const uncertain =
+      billing &&
+      (accepted ||
+        [
+          "SMTP_ETIMEDOUT",
+          "SMTP_ECONNECTION",
+          "SMTP_ECONNRESET",
+          "SMTP_ESOCKET",
+          "SMTP_TRANSPORT",
+        ].includes(failure.code));
+    const terminal =
+      uncertain || !failure.retryable || attemptNumber >= maxAttempts;
     const highDelays = [30_000, 120_000, 600_000, 1_800_000];
     const normalDelays = [60_000, 300_000, 1_200_000, 3_600_000];
     const delays = message.priority === "HIGH" ? highDelays : normalDelays;
@@ -167,11 +220,23 @@ export async function processMailMessage(
         failedAt: terminal ? new Date() : null,
         nextAttemptAt: terminal ? null : new Date(Date.now() + delay),
         sendingAt: null,
-        lastErrorCode: failure.code,
-        lastErrorMessage: failure.message.slice(0, 2000),
+        lastErrorCode: uncertain
+          ? "DELIVERY_UNCERTAIN"
+          : billing
+            ? "BILLING_TRANSPORT"
+            : failure.code,
+        lastErrorMessage: billing
+          ? "Billing delivery needs review."
+          : failure.message.slice(0, 2000),
       },
     });
-    if (!terminal) throw error;
+    if (billing)
+      await deliveryAudit(
+        db,
+        id,
+        uncertain ? "uncertain" : terminal ? "failed" : "retry",
+      );
+    if (!terminal) throw billing ? new Error("Retry billing delivery") : error;
     return { sent: false, terminal: true };
   }
 }
@@ -179,8 +244,32 @@ export async function processMailMessage(
 export async function recoverStaleMailDeliveries(
   staleBefore: Date,
 ): Promise<number> {
+  // An interrupted financial email may already have reached SMTP.
+  const stale = await db.mailMessage.findMany({
+    where: {
+      template: { startsWith: "billing.v2." },
+      status: "SENDING",
+      sendingAt: { lt: staleBefore },
+    },
+    select: { id: true },
+    take: 100,
+  });
+  for (const { id } of stale)
+    await db.$transaction(async (tx) => {
+      const claim = await tx.mailMessage.updateMany({
+        where: { id, status: "SENDING", sendingAt: { lt: staleBefore } },
+        data: {
+          status: "FAILED",
+          failedAt: new Date(),
+          sendingAt: null,
+          lastErrorCode: "DELIVERY_UNCERTAIN",
+        },
+      });
+      if (claim.count) await deliveryAudit(tx, id, "uncertain");
+    });
   const result = await db.mailMessage.updateMany({
     where: {
+      NOT: { template: { startsWith: "billing.v2." } },
       status: "SENDING",
       sendingAt: { lt: staleBefore },
     },

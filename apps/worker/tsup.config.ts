@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { loadBillingAssets } from "./src/billing-assets";
 import { defineConfig } from "tsup";
 
 export default defineConfig({
@@ -8,6 +10,22 @@ export default defineConfig({
     "byteplus-smoke": "scripts/byteplus-smoke.ts",
   },
   bundle: true,
+  define: { __BILLING_ASSETS__: JSON.stringify(loadBillingAssets()) },
+  banner: {
+    js: ["manrope", "bricolage-grotesque", "noto-sans-arabic"]
+      .map(
+        (name) =>
+          "/*! " +
+          name +
+          "\n" +
+          readFileSync(
+            "node_modules/@fontsource/" + name + "/LICENSE",
+            "utf8",
+          ) +
+          " */",
+      )
+      .join("\n"),
+  },
   clean: true,
   format: ["esm"],
   noExternal: [/^(?!@prisma\/|\.prisma\/|sharp$).*/],

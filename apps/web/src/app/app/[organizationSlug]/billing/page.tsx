@@ -1,3 +1,4 @@
+import { Documents } from "@/components/billing/documents";
 import { customerBilling, ownerAdjustments } from "@aiwa/payments";
 import { cuidSchema } from "@aiwa/validation";
 import type { Route } from "next";
@@ -70,7 +71,11 @@ export default async function BillingPage({
   searchParams,
 }: {
   params: Promise<{ organizationSlug: string }>;
-  searchParams: Promise<{ payment?: string; page?: string }>;
+  searchParams: Promise<{
+    payment?: string;
+    page?: string;
+    documents?: string;
+  }>;
 }) {
   const { organizationSlug } = await params;
   const { session, membership } = await requireOrganizationPermission(
@@ -179,6 +184,17 @@ export default async function BillingPage({
         </p>
         <CreatorsContact />
       </details>
+      <Documents
+        organizationId={org.id}
+        userId={session.user.id}
+        url={url}
+        page={
+          typeof query.documents === "string" &&
+          /^[1-9]\d{0,4}$/.test(query.documents)
+            ? Number(query.documents)
+            : 1
+        }
+      />
       <section id="payments" className="scroll-mt-20">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-2xl font-semibold tracking-tight">
@@ -270,7 +286,7 @@ export default async function BillingPage({
                         }
                       >
                         <Icon name="upload" className="size-4 rotate-180" />
-                        Receipt
+                        Text receipt
                       </a>
                     ) : null}
                   </div>

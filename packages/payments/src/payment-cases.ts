@@ -1,3 +1,4 @@
+import { captureBilling, captureEnabled } from "./billing-records";
 import { createHash } from "node:crypto";
 import { db, Prisma } from "@aiwa/db";
 import { lockGrant, movePaymentCredits } from "@aiwa/credits";
@@ -213,7 +214,7 @@ export async function postEvent(
   const feeDelta =
     (row.appliedBaisa ? row.feeBaisa : 0n) -
     (before?.appliedBaisa ? before.feeBaisa : 0n);
-  await tx.paymentCaseEvent.create({
+  const event = await tx.paymentCaseEvent.create({
     data: {
       caseId: row.id,
       requestKey: op.key,
@@ -247,7 +248,9 @@ export async function postEvent(
       },
     },
   });
-  await notifyOwner(tx, c, row, op.action);
+  if (captureEnabled())
+    await captureBilling(tx, "online", c.paymentId, { eventId: event.id });
+  else await notifyOwner(tx, c, row, op.action);
   return row;
 }
 
@@ -795,5 +798,6 @@ export async function recordManualRepayment(op: {
         },
       },
     });
+    if (captureEnabled()) await captureBilling(tx, "manual", p.id, "repaid");
   }, txOptions);
 }

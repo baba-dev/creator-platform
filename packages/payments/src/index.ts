@@ -1,3 +1,4 @@
+import { captureBilling, captureEnabled } from "./billing-records";
 import { db, Prisma } from "@aiwa/db";
 import {
   grantCredits,
@@ -302,6 +303,10 @@ export async function _confirmPaymentTx(
     },
   });
 
+  if (captureEnabled()) {
+    await captureBilling(tx, "manual", payment.id, "settled");
+    return { payment: updatedPayment, ledgerEntry };
+  }
   const organization = await tx.organization.findUnique({
     where: { id: payment.organizationId },
     select: { name: true, owner: { select: { id: true, email: true } } },
@@ -391,6 +396,10 @@ export async function _rejectPaymentTx(
     },
   });
 
+  if (captureEnabled()) {
+    await captureBilling(tx, "manual", payment.id, "status");
+    return updated;
+  }
   const organization = await tx.organization.findUnique({
     where: { id: payment.organizationId },
     select: { name: true, owner: { select: { id: true, email: true } } },
@@ -529,6 +538,10 @@ export async function _reversePaymentTx(
     },
   });
 
+  if (captureEnabled()) {
+    await captureBilling(tx, "manual", payment.id, "reversed");
+    return { payment: updatedPayment, ledgerEntry };
+  }
   const organization = await tx.organization.findUnique({
     where: { id: payment.organizationId },
     select: { name: true, owner: { select: { id: true, email: true } } },
@@ -669,3 +682,6 @@ export * from "./payment-cases";
 export { runPaymentCases } from "./return-worker";
 export { canSubmit } from "./return-gateway";
 export * from "./case-report";
+
+export * from "./billing-records";
+export * from "./billing-desk";

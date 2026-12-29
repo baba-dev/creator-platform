@@ -1,4 +1,13 @@
+import { ownerRecords } from "../src/billing-records";
 import { randomInt, randomUUID } from "node:crypto";
+import { dispatchBillingMail } from "@aiwa/mail";
+import { processMailMessage } from "@aiwa/mail/transport";
+import {
+  billingAction,
+  billingQueue,
+  billingHistory,
+  downloadReceipt,
+} from "../src/billing-desk";
 import { reserveCreditsForJob } from "@aiwa/credits";
 import {
   recordPayment,
@@ -51,10 +60,11 @@ const integration = it.runIf(
 async function fixture(
   run: (args: Awaited<ReturnType<typeof setup>>) => Promise<void>,
   mode: "live" | "test" = "live",
+  delayed = false,
 ) {
   const mark = randomUUID();
   try {
-    await run(await setup(mark, mode));
+    await run(await setup(mark, mode, delayed));
   } finally {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
@@ -64,6 +74,12 @@ async function fixture(
       const payment = { organizationId };
       const charge = { payment };
       await db.$transaction([
+        db.billingDelivery.deleteMany({
+          where: { record: { organizationId } },
+        }),
+        db.billingRender.deleteMany({ where: { record: { organizationId } } }),
+        db.billingRecord.deleteMany({ where: { organizationId } }),
+        db.membership.deleteMany({ where: { organizationId } }),
         db.paymentCaseEvent.deleteMany({ where: { case: { charge } } }),
         db.paymentCase.deleteMany({ where: { charge } }),
         db.paymentCharge.deleteMany({ where: { payment } }),
@@ -92,7 +108,7 @@ async function fixture(
     });
   }
 }
-async function setup(mark: string, mode: "live" | "test") {
+async function setup(mark: string, mode: "live" | "test", delayed = false) {
   for (const [name, value] of Object.entries({
     PAYMOB_ENABLED: "true",
     PAYMOB_MODE: mode,
@@ -153,6 +169,12 @@ async function setup(mark: string, mode: "live" | "test") {
     outcome: "PAID" as const,
   };
   const config = readPaymobConfig()!;
+  if (delayed)
+    await settleOnlinePayment(config, {
+      ...original,
+      signature: randomUUID(),
+      outcome: "PENDING",
+    });
   await settleOnlinePayment(config, original);
   const sale = {
     id: n + 1,
@@ -345,6 +367,7 @@ integration(
   "a loss and subsequent appeal restore only credits actually recovered",
   () =>
     fixture(async (f) => {
+      billingOn();
       await db.wallet.update({
         where: { organizationId: f.org.id },
         data: { balanceCache: 1200n },
@@ -365,6 +388,14 @@ integration(
       const reopened = await f.action(lost, "REOPEN");
       const won = await f.action(reopened, "WON");
       expect(won.appliedBaisa).toBe(0n);
+      expect(
+        await db.billingRecord.findMany({ where: { paymentId: f.p.id } }),
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: "LOSS", creditChange: -1200n }),
+          expect.objectContaining({ kind: "RECOVERY", creditChange: 1200n }),
+        ]),
+      );
       expect(await f.balance()).toBe(1200n);
       await expect(f.action(reopened, "WON")).rejects.toThrow();
       expect((await financeRows({ id: f.p.id }, 1))[0]?.issues).toBe("");
@@ -376,6 +407,7 @@ integration(
   "a duplicate charge has no wallet effect and cannot debit the original grant",
   () =>
     fixture(async (f) => {
+      billingOn();
       f.sale.id += 1;
       f.base.transactionId = String(f.sale.id);
       expect(
@@ -405,6 +437,11 @@ integration(
       await processCharge(duplicate);
       expect((await f.get(row.id)).state).toBe("CONFIRMED");
       expect(await f.balance()).toBe(10000n);
+      expect(
+        await db.billingRecord.findFirstOrThrow({
+          where: { paymentId: f.p.id, kind: "REFUND" },
+        }),
+      ).toMatchObject({ funded: false, creditChange: 0n });
       f.sale.id -= 1;
       f.sale.refunded_amount_cents = 0;
       f.sale.is_refunded = false;
@@ -487,6 +524,7 @@ integration(
   "records a manual repayment once and never changes the balance or sends it to Paymob",
   () =>
     fixture(async (f) => {
+      billingOn();
       const organizationId = f.org.id;
       const payment = await recordPayment({
         method: "CASH",
@@ -521,6 +559,26 @@ integration(
         recordManualRepayment(proof),
         recordManualRepayment(proof),
       ]);
+      const records = await db.billingRecord.findMany({
+        where: { paymentId: payment.id },
+      });
+      expect(records.map((r) => r.kind).sort()).toEqual([
+        "PURCHASE",
+        "REPAID",
+        "REVERSED",
+      ]);
+      expect(records.reduce((sum, r) => sum + r.creditChange, 0n)).toBe(0n);
+      await dispatchBillingMail("https://example.org");
+      const notices = await db.mailMessage.findMany({
+        where: { organizationId },
+      });
+      expect(notices).toHaveLength(3);
+      for (const m of notices) {
+        expect(m.template).toMatch(/^billing\.v2\./);
+        expect(m.textBody + m.htmlBody).not.toMatch(
+          /cash-287|Manual repayment approved/,
+        );
+      }
       await expect(
         recordManualRepayment({ ...proof, reference: "cash-288" }),
       ).rejects.toThrow();
@@ -577,5 +635,248 @@ integration(
       expect((await f.action(loss, "WRITE_OFF")).writtenOff).toBe(800n);
       expect(await f.balance()).toBe(2000n);
     }),
+  30000,
+);
+
+function billingOn() {
+  vi.stubEnv("BILLING_RECORDS_ENABLED", "true");
+  vi.stubEnv("BILLING_DOWNLOADS_ENABLED", "true");
+  vi.stubEnv("BILLING_RENDER_ENABLED", "true");
+  vi.stubEnv("BILLING_EMAIL_MODE", "live");
+}
+integration(
+  "snapshots one live receipt, links external adjustments, gates downloads and queues a single notice per event",
+  async () => {
+    billingOn();
+    await fixture(async (f) => {
+      const organizationId = f.org.id;
+      const scope = { channel: "online" as const, paymentId: f.p.id };
+      const record = await db.billingRecord.findFirstOrThrow({ where: scope });
+      await db.organization.update({
+        where: { id: organizationId },
+        data: { name: "Renamed" },
+      });
+      await Promise.all([
+        settleOnlinePayment(f.config, f.original),
+        settleOnlinePayment(f.config, {
+          ...f.original,
+          signature: randomUUID(),
+        }),
+      ]);
+      for (const amount of [2500, 3500]) {
+        f.sale.refunded_amount_cents = amount;
+        f.sale.is_refunded = true;
+        await f.check();
+        await f.action(
+          await f.open(amount === 2500 ? "2500" : "1000", "EXTERNAL"),
+          "APPROVE",
+        );
+      }
+      const docs = await db.billingRecord.findMany({ where: scope });
+      expect(docs).toHaveLength(3);
+      expect(docs.find((r) => r.kind === "PURCHASE")).toEqual(record);
+      expect(docs.filter((r) => r.originalId === record.id)).toHaveLength(2);
+      expect(docs.reduce((sum, r) => sum + r.creditChange, 0n)).toBe(6500n);
+      expect(await f.balance()).toBe(6500n);
+      expect(await ownerRecords(organizationId, f.b.id, 1)).toEqual([]);
+      const statements = await ownerRecords(organizationId, f.a.id, 1);
+      expect(statements).toHaveLength(3);
+      expect(statements.find((r) => r.kind === "PURCHASE")?.remaining).toBe(
+        6500n,
+      );
+      expect(
+        await downloadReceipt(organizationId, f.a.id, record.id),
+      ).toBeNull();
+      const pdf = Buffer.from("synthetic");
+      const { createHash } = await import("node:crypto");
+      await db.billingRender.update({
+        where: { recordId: record.id },
+        data: {
+          status: "READY",
+          pdf,
+          sha256: createHash("sha256").update(pdf).digest("hex"),
+        },
+      });
+      await db.membership.create({
+        data: { userId: f.a.id, organizationId, role: "ORGANIZATION_OWNER" },
+      });
+      expect(
+        await downloadReceipt(organizationId, f.b.id, record.id),
+      ).toBeNull();
+      expect(await downloadReceipt(organizationId, f.a.id, record.id)).toEqual(
+        new Uint8Array(pdf),
+      );
+      await Promise.all([
+        dispatchBillingMail("https://example.org"),
+        dispatchBillingMail("https://example.org"),
+      ]);
+      const mail = await db.mailMessage.findMany({ where: { organizationId } });
+      expect(mail).toHaveLength(3);
+      const receipt = mail.find((m) => m.template === "billing.v2.PURCHASE")!;
+      expect(receipt.textBody).toContain("10.000 OMR");
+      expect(receipt.htmlBody).not.toContain("portal-proof");
+      const sink = vi.fn(async () => ({ providerMessageId: "sink-only" }));
+      await processMailMessage({} as never, receipt.id, 1, 5, sink);
+      await processMailMessage({} as never, receipt.id, 1, 5, sink);
+      expect(sink).toHaveBeenCalledOnce();
+      const adjustments = mail.filter((m) => m.id !== receipt.id);
+      await processMailMessage(
+        {} as never,
+        adjustments[0]!.id,
+        1,
+        5,
+        async () => {
+          throw Object.assign(new Error("timeout after submission"), {
+            code: "ETIMEDOUT",
+          });
+        },
+      );
+      await db.organization.update({
+        where: { id: organizationId },
+        data: { ownerUserId: f.b.id },
+      });
+      await processMailMessage({} as never, adjustments[1]!.id, 1, 5, sink);
+      expect(sink).toHaveBeenCalledOnce();
+      expect(
+        await downloadReceipt(organizationId, f.a.id, record.id),
+      ).toBeNull();
+      const history = await billingHistory(scope);
+      expect(history.flatMap((r) => r.deliveries).map((d) => d.state)).toEqual(
+        expect.arrayContaining(["SMTP accepted", "FAILED", "SUPPRESSED"]),
+      );
+      for (const view of [
+        "missing",
+        "stale",
+        "delivery",
+        "render",
+        "recent",
+      ] as const)
+        expect(Array.isArray(await billingQueue(view))).toBe(true);
+    });
+  },
+  30000,
+);
+integration(
+  "backfills eligible history silently, rejects altered replays and never resettles",
+  async () => {
+    await fixture(async (f) => {
+      billingOn();
+      const request = {
+        channel: "online" as const,
+        action: "BACKFILL" as const,
+        actorId: f.b.id,
+        paymentId: f.p.id,
+        key: randomUUID(),
+        reason: "HISTORICAL_COPY",
+      };
+      await Promise.all([billingAction(request), billingAction(request)]);
+      await expect(
+        billingAction({ ...request, actorId: f.a.id }),
+      ).rejects.toThrow();
+      const r = await db.billingRecord.findFirstOrThrow({
+        where: { paymentId: f.p.id },
+      });
+      expect(r.historical).toBe(true);
+      expect(
+        await db.billingDelivery.count({ where: { recordId: r.id } }),
+      ).toBe(0);
+      await db.billingRender.update({
+        where: { recordId: r.id },
+        data: { status: "FAILED" },
+      });
+      await billingAction({
+        ...request,
+        action: "RETRY",
+        reason: "RENDER_FAILURE",
+        recordId: r.id,
+        key: randomUUID(),
+      });
+      expect(
+        (
+          await db.billingRender.findUniqueOrThrow({
+            where: { recordId: r.id },
+          })
+        ).status,
+      ).toBe("PENDING");
+      const resend = {
+        ...request,
+        action: "RESEND" as const,
+        reason: "OWNER_REQUEST",
+        recordId: r.id,
+        key: randomUUID(),
+      };
+      await expect(billingAction(resend)).rejects.toThrow();
+      await db.billingRender.update({
+        where: { recordId: r.id },
+        data: { status: "READY" },
+      });
+      vi.stubEnv("BILLING_EMAIL_MODE", "allowlist");
+      vi.stubEnv("BILLING_EMAIL_ALLOWLIST", "other@example.org");
+      await expect(billingAction(resend)).rejects.toThrow();
+      vi.stubEnv("BILLING_EMAIL_ALLOWLIST", f.a.email.toUpperCase());
+      await Promise.all([billingAction(resend), billingAction(resend)]);
+      await expect(
+        billingAction({ ...resend, key: randomUUID() }),
+      ).rejects.toThrow();
+      await dispatchBillingMail("https://example.org");
+      const copies = await db.mailMessage.findMany({
+        where: { organizationId: f.org.id },
+      });
+      expect(copies).toHaveLength(1);
+      expect(copies[0]?.textBody).toContain("Reconstructed");
+      expect(copies[0]?.recipient).toBe(f.a.email);
+      expect(await f.balance()).toBe(10000n);
+      expect(f.state.writes).toBe(0);
+    });
+  },
+  30000,
+);
+integration(
+  "excludes test transactions and test returns from documents and mail",
+  async () => {
+    billingOn();
+    await fixture(async (f) => {
+      expect(
+        await db.billingRecord.count({ where: { paymentId: f.p.id } }),
+      ).toBe(0);
+      expect(
+        await db.mailMessage.count({ where: { organizationId: f.org.id } }),
+      ).toBe(0);
+    }, "test");
+  },
+  30000,
+);
+integration(
+  "suppresses delayed processing notices once settlement wins",
+  async () => {
+    billingOn();
+    await fixture(
+      async (f) => {
+        const pending = await db.billingRecord.findFirstOrThrow({
+          where: { paymentId: f.p.id, kind: "PROCESSING" },
+          include: { render: true, deliveries: true },
+        });
+        expect(pending.render).toBeNull();
+        expect(
+          pending.deliveries[0]!.dueAt.getTime() - pending.issuedAt.getTime(),
+        ).toBeGreaterThan(840000);
+        await db.billingDelivery.updateMany({
+          where: { recordId: pending.id },
+          data: { dueAt: new Date(0) },
+        });
+        await dispatchBillingMail("https://example.org");
+        expect(
+          await db.billingDelivery.findFirstOrThrow({
+            where: { recordId: pending.id },
+          }),
+        ).toMatchObject({ state: "SUPPRESSED", mailId: null });
+        expect(
+          await db.mailMessage.count({ where: { organizationId: f.org.id } }),
+        ).toBe(1);
+      },
+      "live",
+      true,
+    );
+  },
   30000,
 );

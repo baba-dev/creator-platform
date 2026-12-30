@@ -18,11 +18,13 @@ import {
   Tape,
 } from "@/components/ui/sketch";
 import { reasoningProviders } from "@/lib/landing-content";
+import { socialPreviewImage } from "@/lib/site-url";
 
 export const metadata: Metadata = {
   title: "AI Creative Studio for Image, Video, Voice & Campaign Workflows",
   description:
     "Create images, video, voice, AI spokesperson content, scripts, storyboards, brand workflows, and reusable campaign assets in one AI creative workspace.",
+  alternates: { canonical: "/" },
   robots: {
     index: true,
     follow: true,
@@ -33,6 +35,7 @@ export const metadata: Metadata = {
     description:
       "From first brief to generated media, editing, assets, projects, storage, and team controls.",
     type: "website",
+    images: [socialPreviewImage],
   },
 };
 

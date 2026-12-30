@@ -37,7 +37,10 @@ function PriceCell({ model }: { model: PublicPricingItem }) {
   }
   return (
     <div className="tabular-nums">
-      <p className="font-bold">{model.baseCredits} credits</p>
+      <p className="font-bold">
+        {model.baseCredits} credits
+        {model.unitLabel ? ` / ${model.unitLabel}` : ""}
+      </p>
       <p className="mt-1 text-xs text-muted-foreground">{model.baseOmr}</p>
       {model.exampleOnly ? (
         <p className="mt-1 text-[11px] text-muted-foreground">

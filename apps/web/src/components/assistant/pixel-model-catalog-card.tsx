@@ -11,7 +11,12 @@ type PixelModel = {
   description?: string;
   tasks?: string[];
   capabilities: Record<string, string | number | boolean | string[]>;
-  pricing?: { baseCredits: string; dimension: string; unitQuantity: number };
+  pricing?: {
+    baseCredits: string;
+    dimension: string;
+    unitQuantity: number;
+    unitLabel?: string;
+  };
 };
 
 type CatalogResult = {
@@ -154,8 +159,9 @@ export function PixelModelCatalogCard({
                     </span>
                     <span className="text-muted-foreground">
                       {" "}
-                      / {model.pricing.unitQuantity}{" "}
-                      {model.pricing.dimension.toLowerCase()} unit(s)
+                      /{" "}
+                      {model.pricing.unitLabel ??
+                        `${model.pricing.unitQuantity} ${model.pricing.dimension.toLowerCase()} unit(s)`}
                     </span>
                     <p className="mt-1 text-[10px] text-muted-foreground">
                       Published base rate only. Final charge depends on the job

@@ -8,7 +8,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { DemoBadge, StatusDot, Tape } from "@/components/ui/sketch";
 
 export const metadata: Metadata = {
-  title: "Terms of Service · Aiwa Creators",
+  title: "Terms of Service",
   description:
     "Official Terms of Service and Customer Agreement for Aiwa Creators by Aiwa Media Group LLC.",
 };

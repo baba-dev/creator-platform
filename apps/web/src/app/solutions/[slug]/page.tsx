@@ -19,6 +19,7 @@ import {
   solutions,
   solutionHref,
 } from "@/lib/public-solutions";
+import { socialPreviewImage } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 type PageProps = { params: Promise<{ slug: string }> };
@@ -40,14 +41,7 @@ export async function generateMetadata({
       title: solution.headline + " · Aiwa Creators",
       description: solution.description,
       type: "website",
-      images: [
-        {
-          url: solution.cover,
-          width: 920,
-          height: 650,
-          alt: solution.name + " illustration",
-        },
-      ],
+      images: [socialPreviewImage],
     },
   };
 }

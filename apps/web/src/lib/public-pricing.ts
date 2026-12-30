@@ -3,6 +3,8 @@ import {
   parseTextUsageRatesForProvider,
   textProviderCostMicroUsd,
   calculateBillableUnits,
+  videoReferenceCredits,
+  VIDEO_REFERENCE_LABEL,
 } from "@aiwa/credits";
 import { db } from "@aiwa/db";
 import { retailMicroUsdApprox } from "./customer-cost-breakdown";
@@ -223,6 +225,16 @@ export function publicModelItem(row: {
     tiers.length === 0
   )
     return null;
+  const tokenVideo =
+    row.mediaKind === "VIDEO" && price.pricingDimension === "TOKEN";
+  let baseCredits = price.customerCredits;
+  if (tokenVideo) {
+    try {
+      baseCredits = videoReferenceCredits(price, row.providerModelId);
+    } catch {
+      return null;
+    }
+  }
   const simpleUnit =
     row.mediaKind === "VOICE" &&
     !dedicatedAudio &&
@@ -245,10 +257,11 @@ export function publicModelItem(row: {
     dimension: price.pricingDimension,
     unitQuantity: price.unitQuantity,
     creditsPerBaisa: price.creditsPerBaisa.toString(),
-    baseCredits: price.customerCredits.toString(),
-    baseOmr: formatCustomerOmr(price.customerCredits, price.creditsPerBaisa),
+    baseCredits: baseCredits.toString(),
+    ...(tokenVideo ? { unitLabel: VIDEO_REFERENCE_LABEL } : {}),
+    baseOmr: formatCustomerOmr(baseCredits, price.creditsPerBaisa),
     retailMicroUsdApprox: retailMicroUsdApprox(
-      price.customerCredits / price.creditsPerBaisa,
+      baseCredits / price.creditsPerBaisa,
       price.fxBaisaNumerator,
       price.fxBaisaDenominator,
     ),

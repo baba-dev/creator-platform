@@ -7,6 +7,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { PricingArtwork } from "@/components/marketing/pricing-artwork";
 import { PricingExplorer } from "@/components/marketing/pricing-explorer";
 import { getPublicPricingCatalogue } from "@/lib/public-pricing";
+import { socialPreviewImage } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -20,6 +21,7 @@ export const metadata: Metadata = {
     description:
       "Explore model capabilities, billing units, credits and OMR before you create.",
     type: "website",
+    images: [socialPreviewImage],
   },
 };
 

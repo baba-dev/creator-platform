@@ -1,5 +1,9 @@
 import { db } from "@aiwa/db";
-import { parseTextUsageRatesForProvider } from "@aiwa/credits";
+import {
+  parseTextUsageRatesForProvider,
+  VIDEO_REFERENCE_LABEL,
+  videoReferenceCredits,
+} from "@aiwa/credits";
 import {
   getProviderRuntimeReadiness,
   listStudioTasksForModel,
@@ -140,6 +144,11 @@ export async function getPixelModelCatalog(
           pricingDimension: true,
           unitQuantity: true,
           usageRates: true,
+          providerCostMicroUsd: true,
+          fxBaisaNumerator: true,
+          fxBaisaDenominator: true,
+          targetMarginBps: true,
+          creditsPerBaisa: true,
         },
       },
     },
@@ -175,6 +184,17 @@ export async function getPixelModelCatalog(
     // Special media models may use dedicated UIs beyond the Studio task taxonomy.
     if (row.mediaKind === "TEXT" && tasks.length === 0) return [];
 
+    const tokenVideo =
+      row.mediaKind === "VIDEO" && price.pricingDimension === "TOKEN";
+    let baseCredits = price.customerCredits;
+    if (tokenVideo) {
+      try {
+        baseCredits = videoReferenceCredits(price, row.providerModelId);
+      } catch {
+        return [];
+      }
+    }
+
     return [
       {
         id: row.id,
@@ -189,7 +209,8 @@ export async function getPixelModelCatalog(
           priceVersionId: price.id,
           dimension: price.pricingDimension,
           unitQuantity: price.unitQuantity,
-          baseCredits: price.customerCredits.toString(),
+          baseCredits: baseCredits.toString(),
+          ...(tokenVideo ? { unitLabel: VIDEO_REFERENCE_LABEL } : {}),
           note: "Published base-unit credits, not a final job quote. Usage, duration, output count and other settings can change the charge.",
         },
       },

@@ -18,6 +18,27 @@ export interface UsageRates {
   rates: UsageRate[];
 }
 
+export const VIDEO_REFERENCE_LABEL = "5-second 720p video";
+
+/**
+ * Token-priced video rows keep customerCredits at zero because their rate table
+ * is authoritative. Quote one typical clip through the generation estimator so
+ * catalogues never present those models as free.
+ */
+export function videoReferenceCredits(
+  price: PriceSnapshot,
+  providerModelId: string,
+): bigint {
+  return estimateGeneration({
+    price,
+    mediaKind: "VIDEO",
+    providerModelId,
+    durationSeconds: 5,
+    resolution: "720p",
+    aspectRatio: "16:9",
+  }).quote.customerCredits;
+}
+
 /** Versioned policy: future estimators must be registered, never evaluated from JSON. */
 export function parseUsageRates(value: unknown): UsageRates {
   if (!value || typeof value !== "object" || Array.isArray(value))

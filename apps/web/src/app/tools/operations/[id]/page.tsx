@@ -8,6 +8,7 @@ import {
   ToolsFooter,
   ToolsHeader,
 } from "@/components/marketing/tools/tools-shell";
+import { socialPreviewImage } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string }> };
@@ -39,6 +40,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: item.name + " · Aiwa Creators",
       description: item.description,
       type: "website",
+      images: [socialPreviewImage],
     },
   };
 }

@@ -1,8 +1,17 @@
 import { db } from "@aiwa/db";
 import { NextResponse } from "next/server";
 import { getRequestSession } from "@/lib/request-auth";
+import { hasTrustedMutationOrigin } from "@/lib/request-security";
 
 async function requestContext(request: Request, slug: string) {
+  if (!hasTrustedMutationOrigin(request)) {
+    return {
+      error: NextResponse.json(
+        { error: "Origin not allowed." },
+        { status: 403 },
+      ),
+    } as const;
+  }
   const session = await getRequestSession(request.headers);
   if (!session) {
     return {

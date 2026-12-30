@@ -13,6 +13,7 @@ import {
   ToolsHeader,
 } from "@/components/marketing/tools/tools-shell";
 import { Icon } from "@/components/ui/icon";
+import { socialPreviewImage } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -26,14 +27,7 @@ export const metadata: Metadata = {
     description:
       "Discover the right creative workflow, compare what tools do and start creating.",
     type: "website",
-    images: [
-      {
-        url: "/tool-art/explorer-hero.svg",
-        width: 920,
-        height: 690,
-        alt: "Aiwa Creators illustrated creative toolbox",
-      },
-    ],
+    images: [socialPreviewImage],
   },
 };
 const faqs = [

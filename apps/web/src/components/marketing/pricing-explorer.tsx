@@ -31,6 +31,7 @@ const dimensionLabels: Record<string, string> = {
 };
 function priceLabel(item: PublicPricingItem) {
   if (item.tiers.length) return "Tiered token rates";
+  if (item.unitLabel) return item.baseCredits + " credits / " + item.unitLabel;
   const unit = dimensionLabels[item.dimension] ?? item.dimension.toLowerCase();
   return (
     item.baseCredits +

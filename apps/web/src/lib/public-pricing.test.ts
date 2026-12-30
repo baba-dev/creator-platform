@@ -128,6 +128,49 @@ describe("public customer pricing safety", () => {
     });
   });
 
+  it("never advertises token-priced video as free", () => {
+    const video = {
+      ...model,
+      provider: "BYTEPLUS",
+      providerModelId: "dreamina-seedance-2-0-mini-260615",
+      displayName: "Seedance 2.0 Mini",
+      mediaKind: "VIDEO",
+      capabilities: { "resolution:480p": true, "resolution:720p": true },
+    };
+    const price = {
+      ...snapshot,
+      providerCostMicroUsd: 3500n,
+      // Token rows store no fixed credit price; the rate table is authoritative.
+      customerCredits: 0n,
+      unitQuantity: 1000,
+      usageRates: {
+        estimator: "byteplus-video-v2",
+        rates: [
+          {
+            resolution: "720p",
+            workflow: "GENERATE",
+            microUsdPerThousandTokens: "3500",
+          },
+        ],
+      },
+    };
+    const item = publicModelItem({ ...video, priceVersions: [price] });
+    // 108,000 tokens x 3,500 micro-USD per 1,000, at 384.5 baisa and 25% margin.
+    expect(item).toMatchObject({
+      baseCredits: "195",
+      baseOmr: "0.195 OMR",
+      unitLabel: "5-second 720p video",
+      calculator: "reference",
+      exampleOnly: true,
+    });
+    expect(
+      publicModelItem({
+        ...video,
+        priceVersions: [{ ...price, usageRates: null }],
+      }),
+    ).toBeNull();
+  });
+
   it("does not manufacture text prices when a legacy snapshot lacks rate tiers", () => {
     expect(
       publicModelItem({

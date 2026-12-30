@@ -73,6 +73,8 @@ export interface PublicPricingItem {
   unitQuantity: number;
   creditsPerBaisa: string;
   baseCredits: string;
+  /** Set when baseCredits describes a typical output, not one billing unit. */
+  unitLabel?: string;
   baseOmr: string;
   retailMicroUsdApprox: string;
   priceVersionId: string;

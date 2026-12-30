@@ -2,6 +2,7 @@ import { parseServerEnv } from "@aiwa/config";
 import { db } from "@aiwa/db";
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { getRequestSession } from "@/lib/request-auth";
+import { hasTrustedMutationOrigin } from "@/lib/request-security";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -82,6 +83,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!hasTrustedMutationOrigin(request))
+    return NextResponse.json({ error: "Origin not allowed." }, { status: 403 });
   const session = await getRequestSession(request.headers);
   if (!session) {
     return NextResponse.json(
@@ -159,6 +162,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  if (!hasTrustedMutationOrigin(request))
+    return NextResponse.json({ error: "Origin not allowed." }, { status: 403 });
   const session = await getRequestSession(request.headers);
   if (!session) {
     return NextResponse.json(

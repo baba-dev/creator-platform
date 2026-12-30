@@ -16,6 +16,7 @@ import {
   ToolsHeader,
 } from "@/components/marketing/tools/tools-shell";
 import { Icon } from "@/components/ui/icon";
+import { socialPreviewImage } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 type PageProps = { params: Promise<{ slug: string }> };
@@ -36,14 +37,7 @@ export async function generateMetadata({
       title: tool.title + " · Aiwa Creators",
       description: tool.summary,
       type: "website",
-      images: [
-        {
-          url: tool.cover,
-          width: 700,
-          height: 430,
-          alt: tool.title + " illustration",
-        },
-      ],
+      images: [socialPreviewImage],
     },
   };
 }

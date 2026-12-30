@@ -15,6 +15,7 @@ import {
   SolutionsFooter,
   SolutionsHeader,
 } from "@/components/marketing/solutions/solution-components";
+import { socialPreviewImage } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -28,14 +29,7 @@ export const metadata: Metadata = {
     description:
       "From first brief to campaign visuals, video, voice and finished content. Find your workflow.",
     type: "website",
-    images: [
-      {
-        url: "/solution-art/explorer.svg",
-        width: 920,
-        height: 650,
-        alt: "Creators creative solution campaign illustration",
-      },
-    ],
+    images: [socialPreviewImage],
   },
 };
 

@@ -6,6 +6,7 @@ import "@fontsource-variable/caveat";
 import "@fontsource-variable/manrope";
 
 import "./globals.css";
+import { siteOrigin } from "@/lib/site-url";
 import { PwaRuntime } from "@/components/pwa/pwa-runtime";
 
 const themeBootScript = `
@@ -31,9 +32,8 @@ export const metadata: Metadata = {
   },
   description:
     "AI-assisted image, video, and voice generation for Aiwa Media Group and its clients.",
-  metadataBase: new URL(
-    process.env.APP_URL ?? "https://creator.aiwamediagroup.com",
-  ),
+  metadataBase: new URL(siteOrigin()),
+  twitter: { card: "summary_large_image" },
   manifest: "/manifest.webmanifest",
   icons: {
     shortcut: "/brand/icons/compatibility/favicon.ico",

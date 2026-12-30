@@ -115,6 +115,51 @@ describe("Pixel live model knowledge", () => {
     ).toContain("Chat");
   });
 
+  it("quotes a typical clip instead of zero credits for token-priced video", async () => {
+    const video = (usageRates: unknown) =>
+      row("video", {
+        mediaKind: "VIDEO",
+        providerModelId: "dreamina-seedance-2-0-mini-260615",
+        capabilities: { "resolution:720p": true },
+        priceVersions: [
+          {
+            id: "price-video",
+            pricingDimension: "TOKEN",
+            customerCredits: 0n,
+            unitQuantity: 1000,
+            providerCostMicroUsd: 3500n,
+            fxBaisaNumerator: 769n,
+            fxBaisaDenominator: 2n,
+            targetMarginBps: 2500,
+            creditsPerBaisa: 1n,
+            usageRates,
+          },
+        ],
+      });
+    mocked.findMany.mockResolvedValue([
+      video({
+        estimator: "byteplus-video-v2",
+        rates: [
+          {
+            resolution: "720p",
+            workflow: "GENERATE",
+            microUsdPerThousandTokens: "3500",
+          },
+        ],
+      }),
+    ]);
+    const priced = await getPixelModelCatalog({}, { now, environment });
+    expect(priced.models[0]?.pricing).toMatchObject({
+      baseCredits: "195",
+      unitLabel: "5-second 720p video",
+    });
+    expect(JSON.stringify(priced)).not.toContain("providerCostMicroUsd");
+
+    mocked.findMany.mockResolvedValue([video(null)]);
+    const unpriced = await getPixelModelCatalog({}, { now, environment });
+    expect(unpriced.models).toHaveLength(0);
+  });
+
   it("supports exact model detail lookup and case-insensitive search", async () => {
     mocked.findMany.mockResolvedValue([
       row("a", {

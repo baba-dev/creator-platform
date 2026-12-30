@@ -183,7 +183,15 @@ export async function GET(
       status,
       headers,
     });
-  } catch {
+  } catch (error) {
+    // Error messages can contain storage paths, so log only the kind of failure.
+    console.error("Asset delivery failed", {
+      assetId: asset.id,
+      storageProvider: asset.storageProvider,
+      error:
+        (error as NodeJS.ErrnoException | null)?.code ??
+        (error instanceof Error ? error.name : "UnknownError"),
+    });
     return new Response(null, { status: 503 });
   }
 }

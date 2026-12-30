@@ -343,6 +343,10 @@ function PixelWidget({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  // These pages keep a Send button in the bottom corner; stay clear of it.
+  const composerPage = /\/(?:conversations|chat|director)(?:\/|$)/.test(
+    pathname,
+  );
   const [localeIntent] = useCreativeLocale(organizationId);
   const [open, setOpen] = useState(false);
   const [showInvite, setShowInvite] = useState(true);
@@ -1148,9 +1152,11 @@ function PixelWidget({
 
       {/* Floating Mascot Trigger Button */}
       <div
-        className={`fixed bottom-6 right-6 z-50 flex items-center transition-[gap] duration-300 ${
-          !open && showInvite ? "gap-3" : "gap-0"
-        }`}
+        className={`fixed right-4 z-50 flex items-center transition-[gap] duration-300 sm:right-5 ${
+          composerPage && !open
+            ? "bottom-36 sm:bottom-32"
+            : "bottom-4 sm:bottom-5"
+        } ${!open && showInvite ? "gap-3" : "gap-0"}`}
       >
         {/* Floating invitation pill when closed. It rolls back into the mascot
             after 2.5s so it never permanently obscures nearby controls. */}
@@ -1174,7 +1180,7 @@ function PixelWidget({
         <button
           ref={triggerRef}
           onClick={open ? closePixel : handleOpen}
-          className="relative flex size-15 items-center justify-center overflow-hidden rounded-full border-2 border-primary/40 bg-card shadow-xl transition-all duration-200 hover:shadow-2xl hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 cursor-pointer"
+          className="relative flex size-12 items-center justify-center overflow-hidden rounded-full border border-primary/40 bg-card shadow-md transition-all duration-200 hover:shadow-lg hover:scale-105 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 cursor-pointer"
           aria-label={open ? "Close Pixel assistant" : "Open Pixel assistant"}
           aria-expanded={open}
         >
@@ -1184,8 +1190,8 @@ function PixelWidget({
           <Image
             src={MASCOT_WORKING}
             alt="Pixel Mascot Button"
-            width={52}
-            height={52}
+            width={42}
+            height={42}
             unoptimized
             className="object-contain p-1 relative z-10"
             aria-hidden="true"

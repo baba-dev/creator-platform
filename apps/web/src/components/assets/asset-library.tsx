@@ -6,9 +6,9 @@ import { PreviewStatusPanel } from "./preview-status-panel";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Annotation, Eyebrow } from "@/components/ui/creative";
 import { Icon } from "@/components/ui/icon";
-import { StatusDot } from "@/components/ui/sketch";
+import { PageHeader } from "@/components/ui/page-header";
+import { formatDate } from "@/lib/job-display";
 
 type Project = { id: string; name: string };
 type Folder = {
@@ -385,9 +385,13 @@ export function AssetLibrary({
       if (!response.ok || !body.asset)
         throw new Error(body.error ?? "Unable to update asset.");
       setAssets((rows) =>
-        rows.map((row) => (row.id === asset.id ? body.asset! : row)),
+        rows.map((row) =>
+          row.id === asset.id ? { ...row, ...body.asset! } : row,
+        ),
       );
-      setInspecting(body.asset);
+      setInspecting((open) =>
+        open?.id === asset.id ? { ...open, ...body.asset! } : open,
+      );
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to update asset.",
@@ -427,143 +431,151 @@ export function AssetLibrary({
     }
   }
 
+  const folderPanel = (
+    <div className="px-1 pb-2 xl:p-0">
+      <div className="mt-5 flex items-center justify-between">
+        <p className="px-3 text-xs font-semibold text-muted-foreground">
+          Folders
+        </p>
+        {canManage ? (
+          <button
+            className="min-h-10 px-2 text-xs font-semibold text-primary"
+            onClick={() => setShowFolderForm((v) => !v)}
+          >
+            New folder
+          </button>
+        ) : null}
+      </div>
+      {showFolderForm ? (
+        <div className="mt-2 space-y-2">
+          <input
+            className="form-control min-h-10 px-3 text-sm"
+            value={newFolderName}
+            maxLength={80}
+            placeholder="Folder name"
+            onChange={(event) => setNewFolderName(event.target.value)}
+          />
+          <Button
+            size="sm"
+            className="w-full"
+            onClick={() => void createFolder()}
+            disabled={!newFolderName.trim() || busy}
+          >
+            Create
+          </Button>
+        </div>
+      ) : null}
+      <div className="mt-2 space-y-1">
+        <button
+          className={`w-full rounded-lg px-3 py-2 text-left text-xs font-medium ${folderId === "unfiled" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted"}`}
+          onClick={() => setFolderId("unfiled")}
+        >
+          Unfiled
+        </button>
+        {folders.map((folder) => (
+          <button
+            key={folder.id}
+            className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium ${folderId === folder.id ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted"}`}
+            onClick={() => setFolderId(folder.id)}
+          >
+            <span className="truncate">{folder.name}</span>
+            <span className="tabular-nums text-subtle-foreground">
+              {folder._count.assets}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-6 rounded-xl bg-surface-sunken p-3">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>Storage</span>
+          <span>{usedPercent}%</span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/10">
+          <div
+            className="h-full rounded-full bg-primary transition-[width]"
+            style={{ width: `${usedPercent}%` }}
+          />
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {formatBytes(storageUsedBytes)} used
+        </p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="page-reveal">
-      <section className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <Eyebrow>Media workspace</Eyebrow>
-          <h1 className="font-display mt-3 text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
-            Asset Library
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Find, organize, preview, reuse and safely retire every generated or
-            uploaded media asset.
-          </p>
-          <Annotation className="mt-2 hidden text-lg text-primary sm:inline-flex">
-            your creative shelf, minus the clutter →
-          </Annotation>
-        </div>
-        {canManage ? (
-          <div>
-            <input
-              ref={inputRef}
-              type="file"
-              multiple
-              className="sr-only"
-              accept="image/png,image/jpeg,image/webp,video/mp4,audio/mpeg,audio/wav,application/pdf"
-              onChange={(event) =>
-                event.target.files && void uploadFiles(event.target.files)
-              }
-            />
-            <Button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              disabled={uploading}
-            >
-              <Icon name="upload" className="size-4" />
-              {uploading ? "Uploading…" : "Upload assets"}
-            </Button>
-          </div>
-        ) : null}
-      </section>
-
-      <section className="mt-6 grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)]">
-        <aside className="self-start rounded-[22px] border border-border bg-card/86 p-4 shadow-xs xl:sticky xl:top-24">
-          <button
-            className={`w-full rounded-xl px-3 py-2 text-left text-sm font-semibold ${!folderId && !favorite && !trash ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}
-            onClick={() => {
-              setFolderId("");
-              setFavorite(false);
-              setTrash(false);
-            }}
-          >
-            All assets
-          </button>
-          <button
-            className={`mt-1 w-full rounded-xl px-3 py-2 text-left text-sm font-semibold ${favorite ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}
-            onClick={() => {
-              setFavorite(true);
-              setTrash(false);
-            }}
-          >
-            ★ Favourites
-          </button>
-          <button
-            className={`mt-1 w-full rounded-xl px-3 py-2 text-left text-sm font-semibold ${trash ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}
-            onClick={() => {
-              setTrash(true);
-              setFavorite(false);
-            }}
-          >
-            Trash
-          </button>
-          <div className="mt-5 flex items-center justify-between">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-subtle-foreground">
-              Folders
-            </p>
-            {canManage ? (
-              <button
-                className="min-h-10 px-2 text-xs font-semibold text-primary"
-                onClick={() => setShowFolderForm((v) => !v)}
-              >
-                + Folder
-              </button>
-            ) : null}
-          </div>
-          {showFolderForm ? (
-            <div className="mt-2 space-y-2">
+      <PageHeader
+        title="Asset library"
+        description="Every file your team has made or uploaded. Drop files anywhere on the grid to add them."
+        actions={
+          canManage ? (
+            <div>
               <input
-                className="form-control min-h-10 px-3 text-sm"
-                value={newFolderName}
-                maxLength={80}
-                placeholder="Folder name"
-                onChange={(event) => setNewFolderName(event.target.value)}
+                ref={inputRef}
+                type="file"
+                multiple
+                className="sr-only"
+                accept="image/png,image/jpeg,image/webp,video/mp4,audio/mpeg,audio/wav,application/pdf"
+                onChange={(event) =>
+                  event.target.files && void uploadFiles(event.target.files)
+                }
               />
               <Button
-                size="sm"
-                className="w-full"
-                onClick={() => void createFolder()}
-                disabled={!newFolderName.trim() || busy}
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                disabled={uploading}
               >
-                Create
+                <Icon name="upload" className="size-4" />
+                {uploading ? "Uploading…" : "Upload"}
               </Button>
             </div>
-          ) : null}
-          <div className="mt-2 space-y-1">
+          ) : null
+        }
+      />
+      <section className="mt-6 grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)]">
+        <aside className="self-start rounded-2xl border border-border bg-card p-2 shadow-xs xl:sticky xl:top-6 xl:p-4">
+          <div className="flex gap-1 xl:block">
             <button
-              className={`w-full rounded-lg px-3 py-2 text-left text-xs font-medium ${folderId === "unfiled" ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted"}`}
-              onClick={() => setFolderId("unfiled")}
+              className={`min-h-10 flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-center text-sm xl:w-full xl:text-left font-semibold ${!folderId && !favorite && !trash ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}
+              onClick={() => {
+                setFolderId("");
+                setFavorite(false);
+                setTrash(false);
+              }}
             >
-              Unfiled
+              All assets
             </button>
-            {folders.map((folder) => (
-              <button
-                key={folder.id}
-                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium ${folderId === folder.id ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted"}`}
-                onClick={() => setFolderId(folder.id)}
-              >
-                <span className="truncate">{folder.name}</span>
-                <span className="tabular-nums text-subtle-foreground">
-                  {folder._count.assets}
-                </span>
-              </button>
-            ))}
+            <button
+              className={`min-h-10 flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-center text-sm xl:mt-1 xl:w-full xl:text-left font-semibold ${favorite ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}
+              onClick={() => {
+                setFavorite(true);
+                setTrash(false);
+              }}
+            >
+              Favourites
+            </button>
+            <button
+              className={`min-h-10 flex-1 whitespace-nowrap rounded-xl px-3 py-2 text-center text-sm xl:mt-1 xl:w-full xl:text-left font-semibold ${trash ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted"}`}
+              onClick={() => {
+                setTrash(true);
+                setFavorite(false);
+              }}
+            >
+              Trash
+            </button>
           </div>
-          <div className="mt-6 rounded-xl bg-surface-sunken p-3">
-            <div className="flex items-center justify-between text-[10px] text-subtle-foreground">
-              <span>Storage</span>
-              <span>{usedPercent}%</span>
-            </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/10">
-              <div
-                className="h-full rounded-full bg-primary transition-[width]"
-                style={{ width: `${usedPercent}%` }}
+          <details className="group xl:hidden">
+            <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between px-3 text-xs font-semibold text-muted-foreground [&::-webkit-details-marker]:hidden">
+              Folders and storage
+              <Icon
+                name="chevron"
+                className="size-3.5 transition-transform group-open:rotate-90"
               />
-            </div>
-            <p className="mt-2 text-[10px] text-subtle-foreground">
-              {formatBytes(storageUsedBytes)} used
-            </p>
-          </div>
+            </summary>
+            {folderPanel}
+          </details>
+          <div className="hidden xl:block">{folderPanel}</div>
         </aside>
 
         <div className="min-w-0">
@@ -573,7 +585,7 @@ export function AssetLibrary({
                 <span className="sr-only">Search assets</span>
                 <Icon
                   name="search"
-                  className="pointer-events-none absolute left-3 top-3 size-4 text-subtle-foreground"
+                  className="pointer-events-none absolute left-3 top-3.5 size-4 text-subtle-foreground"
                 />
                 <input
                   value={q}
@@ -745,8 +757,17 @@ export function AssetLibrary({
             }}
           >
             {loading ? (
-              <div className="grid min-h-72 place-items-center text-sm text-muted-foreground">
-                Loading your library…
+              <div
+                role="status"
+                aria-label="Loading your library"
+                className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+              >
+                {Array.from({ length: 6 }, (_, index) => (
+                  <span
+                    key={index}
+                    className="aspect-[4/3.6] animate-pulse rounded-2xl bg-muted"
+                  />
+                ))}
               </div>
             ) : assets.length === 0 ? (
               <div className="grid min-h-72 place-items-center text-center">
@@ -755,13 +776,13 @@ export function AssetLibrary({
                     <Icon name="assets" className="size-6" />
                   </span>
                   <h2 className="font-display mt-4 text-xl font-semibold">
-                    {trash ? "Trash is empty" : "No assets match this view"}
+                    {trash ? "Trash is empty" : "Nothing here yet"}
                   </h2>
                   <p className="mt-2 max-w-md text-sm text-muted-foreground">
                     {trash
                       ? "Deleted assets stay here for 30 days before permanent cleanup."
                       : canManage
-                        ? "Upload media or create something in Studio. Search and filters update instantly."
+                        ? "Upload a file, or create something and it will be saved here. If you are searching, try fewer filters."
                         : "Try changing your filters."}
                   </p>
                   {canManage && !trash ? (
@@ -973,7 +994,7 @@ export function AssetLibrary({
                   <div>
                     <dt className="text-subtle-foreground">Created</dt>
                     <dd className="mt-1 font-semibold">
-                      {new Date(inspecting.createdAt).toLocaleDateString()}
+                      {formatDate(inspecting.createdAt)}
                     </dd>
                   </div>
                 </dl>
@@ -1066,7 +1087,9 @@ function AssetPreview({
     );
   if (asset.mediaKind === "AUDIO")
     return (
-      <div className="space-y-3 rounded-2xl bg-surface-sunken p-3">
+      <div
+        className={`bg-surface-sunken p-3 ${inspector ? "space-y-3 rounded-2xl" : "grid aspect-[4/3] place-items-center"}`}
+      >
         {image ? (
           <Image
             unoptimized
@@ -1078,7 +1101,8 @@ function AssetPreview({
             className="w-full rounded-lg bg-foreground/90 object-contain"
           />
         ) : (
-          <p className="py-8 text-center text-xs text-muted-foreground">
+          <p className="py-6 text-center text-xs text-muted-foreground">
+            <Icon name="voice" className="mx-auto mb-2 size-7" />
             {message}
           </p>
         )}
@@ -1096,7 +1120,7 @@ function AssetPreview({
     return (
       <Image
         unoptimized
-        className={`${inspector ? "max-h-[60vh]" : "aspect-[4/3]"} h-auto w-full rounded-2xl bg-surface-sunken object-contain`}
+        className={`${inspector ? "h-auto max-h-[60vh] rounded-2xl object-contain" : "aspect-[4/3] object-cover"} w-full bg-surface-sunken`}
         onError={() => setFailedUrl(image)}
         alt=""
         loading="lazy"
@@ -1107,7 +1131,7 @@ function AssetPreview({
     );
   return (
     <div
-      className={`${inspector ? "min-h-64" : "aspect-[4/3]"} grid place-items-center rounded-2xl bg-surface-sunken text-muted-foreground`}
+      className={`${inspector ? "min-h-64 rounded-2xl" : "aspect-[4/3]"} grid place-items-center bg-surface-sunken text-muted-foreground`}
     >
       <div className="text-center">
         <Icon
@@ -1145,41 +1169,55 @@ function AssetCard({
     <article
       className={`group relative overflow-hidden rounded-[20px] border bg-card shadow-xs transition hover:-translate-y-0.5 hover:shadow-sm ${selected ? "border-primary ring-2 ring-primary/15" : "border-border"}`}
     >
+      <button className="block w-full text-left" onClick={onOpen}>
+        <AssetPreview asset={asset} />
+        <div className="p-3.5">
+          <h3 className="truncate text-sm font-semibold group-hover:text-primary">
+            {asset.name ?? "Untitled asset"}
+          </h3>
+          <p className="mt-1 truncate text-xs text-muted-foreground">
+            {asset.project?.name ?? asset.folder?.name ?? "Unfiled"}
+          </p>
+          <p className="mt-1.5 flex items-center justify-between text-xs text-subtle-foreground">
+            <span>
+              {kindLabel(asset.mediaKind)}, {formatBytes(asset.byteSize)}
+            </span>
+            <time dateTime={asset.createdAt}>
+              {formatDate(asset.createdAt)}
+            </time>
+          </p>
+        </div>
+      </button>
       <button
-        aria-label={selected ? "Deselect asset" : "Select asset"}
-        className="absolute left-3 top-3 z-10 grid size-9 place-items-center rounded-xl border border-border bg-background/90 text-xs font-bold shadow-xs"
+        aria-label={`${selected ? "Deselect" : "Select"} ${asset.name ?? "asset"}`}
+        aria-pressed={selected}
+        className={`absolute left-2.5 top-2.5 grid size-10 place-items-center rounded-xl border shadow-xs transition-opacity focus-visible:opacity-100 ${
+          selected
+            ? "border-primary bg-primary text-primary-foreground"
+            : "border-border bg-background/90 text-muted-foreground hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+        }`}
         onClick={onSelect}
       >
-        {selected ? "✓" : ""}
+        {selected ? (
+          <Icon name="check" className="size-4" />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="size-4 rounded-[5px] border-[1.5px] border-current"
+          />
+        )}
       </button>
       <button
         aria-label={asset.favorite ? "Remove favourite" : "Add favourite"}
-        className="absolute right-3 top-3 z-10 grid size-9 place-items-center rounded-xl border border-border bg-background/90 text-lg shadow-xs"
+        aria-pressed={asset.favorite}
+        className={`absolute right-2.5 top-2.5 grid size-10 place-items-center rounded-xl border border-border bg-background/90 text-lg shadow-xs transition-opacity focus-visible:opacity-100 ${
+          asset.favorite
+            ? "text-primary"
+            : "text-muted-foreground hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
+        }`}
         onClick={onFavorite}
       >
         {asset.favorite ? "★" : "☆"}
-      </button>
-      <button className="block w-full text-left" onClick={onOpen}>
-        <div className="p-2">
-          <AssetPreview asset={asset} />
-        </div>
-        <div className="px-4 pb-4">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="truncate text-sm font-semibold">
-                {asset.name ?? "Untitled asset"}
-              </h3>
-              <p className="mt-1 truncate text-[11px] text-subtle-foreground">
-                {asset.project?.name ?? asset.folder?.name ?? "Unfiled"}
-              </p>
-            </div>
-            <StatusDot>{kindLabel(asset.mediaKind)}</StatusDot>
-          </div>
-          <div className="mt-3 flex items-center justify-between text-[10px] text-subtle-foreground">
-            <span>{formatBytes(asset.byteSize)}</span>
-            <span>{new Date(asset.createdAt).toLocaleDateString()}</span>
-          </div>
-        </div>
       </button>
     </article>
   );
@@ -1223,7 +1261,7 @@ function AssetRow({
           </p>
         </div>
         <span className="hidden text-xs text-subtle-foreground md:block">
-          {new Date(asset.createdAt).toLocaleDateString()}
+          {formatDate(asset.createdAt)}
         </span>
       </button>
     </div>

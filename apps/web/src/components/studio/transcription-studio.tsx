@@ -17,7 +17,6 @@ import {
   GenerationCostPreview,
   type CostPreviewQuote,
 } from "@/components/studio/generation-cost-preview";
-import { Eyebrow } from "@/components/ui/creative";
 import { Icon } from "@/components/ui/icon";
 
 type SourceAsset = {
@@ -358,14 +357,12 @@ export function TranscriptionStudio({
     <section className="rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Eyebrow>Speech / transcription</Eyebrow>
-          <h2 className="mt-2 font-display text-xl font-semibold text-foreground">
-            Transcribe & subtitles
-          </h2>
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl">
+            Transcribe and subtitle
+          </h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Turn an audio or video asset into a transcript plus SRT and VTT
-            subtitles. Source duration is verified by the media pipeline before
-            pricing and billing.
+            Turn an audio or video file into text, with SRT and VTT subtitles to
+            download.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

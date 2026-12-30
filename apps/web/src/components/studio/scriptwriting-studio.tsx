@@ -739,22 +739,16 @@ export function ScriptwritingStudio({
   const estimatedSeconds = Math.round((totalWords / 130) * 60);
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-65px)] max-w-[1600px] flex-col p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto flex h-[calc(100dvh-65px)] max-w-[1600px] flex-col p-4 sm:p-6">
       {/* Studio Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <div className="flex items-center gap-2">
-            <Eyebrow>Writing Desk & Speech Bridge</Eyebrow>
-            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
-              Seed Speech TTS 2.0 Integrated
-            </span>
-          </div>
-          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl">
             Scriptwriter
           </h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Craft scenes, polish dialogue with AI, and synthesize lines into
-            natural voice audio with 1-click.
+          <p className="mt-1 text-sm text-muted-foreground">
+            Write scenes and dialogue, get help from AI, and hear each line read
+            aloud.
           </p>
         </div>
 

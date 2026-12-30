@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@aiwa/db";
@@ -8,6 +9,11 @@ import {
   listGenerationHistory,
 } from "@/lib/generation-history";
 import { requireOrganizationPermission } from "@/lib/request-auth";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { JobStatusLabel, MediaThumb } from "@/components/ui/job-media";
+import { PageHeader } from "@/components/ui/page-header";
+import { formatDateTime, mediaLabel } from "@/lib/job-display";
 
 function HistoryErrorSummary({
   status,
@@ -27,18 +33,16 @@ function HistoryErrorSummary({
   if (!error) return null;
 
   return (
-    <div
+    <span
       className={
         status === "FAILED"
-          ? "mt-3 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2"
-          : "mt-3 rounded-xl border border-warning/25 bg-warning/5 px-3 py-2"
+          ? "block rounded-lg bg-destructive/5 px-3 py-2 text-xs leading-5"
+          : "block rounded-lg bg-warning/10 px-3 py-2 text-xs leading-5"
       }
     >
-      <p className="text-xs font-semibold text-foreground">{error.title}</p>
-      <p className="mt-0.5 line-clamp-2 text-xs leading-5 text-muted-foreground">
-        {error.description}
-      </p>
-    </div>
+      <span className="font-semibold text-foreground">{error.title}.</span>{" "}
+      <span className="text-muted-foreground">{error.description}</span>
+    </span>
   );
 }
 
@@ -87,196 +91,259 @@ export default async function HistoryPage({
   for (const [name, value] of Object.entries(raw))
     if (typeof value === "string" && name !== "cursor") query.set(name, value);
   const base = `/app/${organizationSlug}/history`;
+  const advanced = Boolean(
+    parsed.data.projectId ||
+    parsed.data.creatorId ||
+    parsed.data.from ||
+    parsed.data.to,
+  );
+  const filtered = Boolean(
+    advanced || parsed.data.search || parsed.data.kind || parsed.data.status,
+  );
+  const field = "form-control mt-1.5 px-3 text-sm";
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-8">
-        <Link
-          href={`/app/${organizationSlug}`}
-          className="text-sm font-semibold text-primary"
-        >
-          ← Workspace
-        </Link>
-        <div>
-          <p className="text-sm font-semibold text-primary">Studio archive</p>
-          <h1 className="font-display text-3xl font-bold">
-            Generation history
-          </h1>
-          <p className="mt-2 text-muted-foreground">
-            Find creations, inspect charges, and open available media.
-          </p>
-        </div>
+      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-7 lg:py-10">
+        <PageHeader
+          title="Generation history"
+          description="Everything your workspace has made, with what each one cost."
+        />
         <form
           action={base}
-          className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-4"
+          className="mt-6 rounded-2xl border border-border bg-card p-3 shadow-xs sm:p-4"
         >
-          <label className="text-sm">
-            Search job or prompt
-            <input
-              name="search"
-              defaultValue={parsed.data.search}
-              maxLength={100}
-              className="mt-1 w-full rounded-xl border border-border bg-background p-2 text-foreground"
-            />
-          </label>
-          <label className="text-sm">
-            Media
-            <select
-              name="kind"
-              defaultValue={parsed.data.kind ?? ""}
-              className="mt-1 w-full rounded-xl border border-border bg-background p-2"
-            >
-              <option value="">All</option>
-              <option value="IMAGE">Images</option>
-              <option value="VIDEO">Videos</option>
-              <option value="VOICE">Voice</option>
-            </select>
-          </label>
-          <label className="text-sm">
-            Status
-            <select
-              name="status"
-              defaultValue={parsed.data.status ?? ""}
-              className="mt-1 w-full rounded-xl border border-border bg-background p-2"
-            >
-              <option value="">All</option>
-              {[
-                "QUEUED",
-                "SUBMITTED",
-                "PROCESSING",
-                "SUCCEEDED",
-                "FAILED",
-                "CANCELLED",
-                "MANUAL_REVIEW",
-              ].map((status) => (
-                <option key={status} value={status}>
-                  {status.replaceAll("_", " ")}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            Project
-            <select
-              name="projectId"
-              defaultValue={parsed.data.projectId ?? ""}
-              className="mt-1 w-full rounded-xl border border-border bg-background p-2"
-            >
-              <option value="">All projects</option>
-              {projects.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {membership.role === "ORGANIZATION_OWNER" && (
-            <label className="text-sm">
-              Creator
-              <select
-                name="creatorId"
-                defaultValue={parsed.data.creatorId ?? ""}
-                className="mt-1 w-full rounded-xl border border-border bg-background p-2"
-              >
-                <option value="">Everyone</option>
-                {creators.map(({ user }) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label className="text-sm">
-            From (Oman time)
-            <input
-              name="from"
-              type="date"
-              defaultValue={parsed.data.from ?? ""}
-              className="mt-1 w-full rounded-xl border border-border bg-background p-2"
-            />
-          </label>
-          <label className="text-sm">
-            Through (Oman time)
-            <input
-              name="to"
-              type="date"
-              defaultValue={parsed.data.to ?? ""}
-              className="mt-1 w-full rounded-xl border border-border bg-background p-2"
-            />
-          </label>
-          <button
-            type="submit"
-            className="self-end rounded-xl bg-primary px-4 py-2 font-semibold text-primary-foreground"
-          >
-            Search
-          </button>
-        </form>
-        {result.jobs.length === 0 ? (
-          <p className="rounded-2xl border border-border bg-card p-8 text-muted-foreground">
-            No generations match these filters.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {result.jobs.map((job) => (
-              <Link
-                key={job.id}
-                href={`/app/${organizationSlug}/history/${job.id}`}
-                className="block rounded-2xl border border-border bg-card p-4 transition hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <strong>{job.providerModel.displayName}</strong>
-                  <span className="rounded-full bg-muted px-3 py-1 text-xs">
-                    {job.status.replaceAll("_", " ")}
-                  </span>
-                </div>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {job.task === "transcription"
-                    ? "TRANSCRIPTION"
-                    : job.providerModel.mediaKind}{" "}
-                  · {job.project?.name ?? "No project"} · {job.createdBy.name} ·{" "}
-                  {job.createdAt.toLocaleString()}
-                  {job.localeIntent && job.localeIntent.preset !== "auto" ? (
-                    <>
-                      {" "}
-                      ·{" "}
-                      {CREATIVE_LOCALE_PRESETS.find(
-                        (preset) => preset.id === job.localeIntent?.preset,
-                      )?.flag ?? "🌐"}{" "}
-                      {job.localeIntent.language}
-                    </>
-                  ) : null}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {job.id} ·{" "}
-                  {job.status === "SUCCEEDED"
-                    ? job.chargedCredits + " credits charged"
-                    : job.status === "FAILED" || job.status === "CANCELLED"
-                      ? "Credits released"
-                      : job.reservedCredits + " credits reserved"}
-                </p>
-                <HistoryErrorSummary
-                  status={job.status}
-                  errorCode={job.errorCode}
-                  errorMessage={job.errorMessage}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <label className="min-w-0 flex-1 text-xs font-semibold">
+              Search
+              <span className="relative block">
+                <Icon
+                  name="search"
+                  className="pointer-events-none absolute left-3 top-5 size-4 text-subtle-foreground"
                 />
-              </Link>
-            ))}
+                <input
+                  name="search"
+                  type="search"
+                  defaultValue={parsed.data.search}
+                  maxLength={100}
+                  placeholder="Words from a prompt, or a job reference"
+                  className="form-control mt-1.5 pl-10 pr-3 text-sm font-normal"
+                />
+              </span>
+            </label>
+            <div className="grid grid-cols-2 gap-3 sm:flex">
+              <label className="text-xs font-semibold sm:w-36">
+                Type
+                <select
+                  name="kind"
+                  defaultValue={parsed.data.kind ?? ""}
+                  className={field + " font-normal"}
+                >
+                  <option value="">All types</option>
+                  <option value="IMAGE">Images</option>
+                  <option value="VIDEO">Videos</option>
+                  <option value="VOICE">Audio</option>
+                </select>
+              </label>
+              <label className="text-xs font-semibold sm:w-40">
+                Status
+                <select
+                  name="status"
+                  defaultValue={parsed.data.status ?? ""}
+                  className={field + " font-normal"}
+                >
+                  <option value="">Any status</option>
+                  <option value="SUCCEEDED">Ready</option>
+                  <option value="QUEUED">Queued</option>
+                  <option value="SUBMITTED">Sent to the model</option>
+                  <option value="PROCESSING">In progress</option>
+                  <option value="MANUAL_REVIEW">Needs review</option>
+                  <option value="FAILED">Failed</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </select>
+              </label>
+            </div>
+            <Button type="submit" className="h-11">
+              Search
+            </Button>
           </div>
+          <details open={advanced} className="group mt-2">
+            <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+              <Icon
+                name="chevron"
+                className="size-3.5 transition-transform group-open:rotate-90"
+              />
+              Project, creator and dates
+            </summary>
+            <div className="grid gap-3 pb-1 pt-1 sm:grid-cols-2 lg:grid-cols-4">
+              <label className="text-xs font-semibold">
+                Project
+                <select
+                  name="projectId"
+                  defaultValue={parsed.data.projectId ?? ""}
+                  className={field + " font-normal"}
+                >
+                  <option value="">All projects</option>
+                  {projects.map((project) => (
+                    <option key={project.id} value={project.id}>
+                      {project.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {membership.role === "ORGANIZATION_OWNER" ? (
+                <label className="text-xs font-semibold">
+                  Creator
+                  <select
+                    name="creatorId"
+                    defaultValue={parsed.data.creatorId ?? ""}
+                    className={field + " font-normal"}
+                  >
+                    <option value="">Everyone</option>
+                    {creators.map(({ user }) => (
+                      <option key={user.id} value={user.id}>
+                        {user.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <label className="text-xs font-semibold">
+                From (Oman time)
+                <input
+                  name="from"
+                  type="date"
+                  defaultValue={parsed.data.from ?? ""}
+                  className={field + " font-normal"}
+                />
+              </label>
+              <label className="text-xs font-semibold">
+                To (Oman time)
+                <input
+                  name="to"
+                  type="date"
+                  defaultValue={parsed.data.to ?? ""}
+                  className={field + " font-normal"}
+                />
+              </label>
+            </div>
+          </details>
+        </form>
+
+        {filtered && result.jobs.length > 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Showing filtered results.{" "}
+            <Link
+              href={base as Route}
+              className="font-semibold text-primary hover:underline"
+            >
+              Clear filters
+            </Link>
+          </p>
+        ) : null}
+
+        {result.jobs.length === 0 ? (
+          <div className="mt-6 rounded-2xl border border-dashed border-border bg-card/60 px-6 py-14 text-center">
+            <Icon name="search" className="mx-auto size-8 text-primary" />
+            <h2 className="font-display mt-4 text-xl font-semibold">
+              {filtered ? "Nothing matches those filters" : "Nothing made yet"}
+            </h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
+              {filtered
+                ? "Try fewer words, or clear the filters to see everything."
+                : "Your images, videos and audio will be listed here as you create them."}
+            </p>
+            <Button asChild variant="secondary" className="mt-5">
+              <Link
+                href={
+                  (filtered ? base : `/app/${organizationSlug}#create`) as Route
+                }
+              >
+                {filtered ? "Clear filters" : "Create something"}
+              </Link>
+            </Button>
+          </div>
+        ) : (
+          <ul className="mt-5 overflow-hidden rounded-2xl border border-border bg-card shadow-xs [&>li+li]:border-t">
+            {result.jobs.map((job) => (
+              <li key={job.id}>
+                <Link
+                  href={`/app/${organizationSlug}/history/${job.id}` as Route}
+                  className="group grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-2 p-3 transition-colors hover:bg-primary/[0.04] focus-visible:outline-offset-[-3px] sm:grid-cols-[7rem_minmax(0,1fr)_auto] sm:p-4"
+                >
+                  <MediaThumb
+                    asset={job.assets[0]}
+                    kind={job.providerModel.mediaKind}
+                    task={job.task}
+                    className="aspect-[4/3] w-full rounded-xl"
+                  />
+                  <span className="min-w-0">
+                    <span className="line-clamp-2 text-sm font-semibold leading-5 text-foreground group-hover:text-primary">
+                      {job.title}
+                    </span>
+                    <span className="mt-1.5 block text-xs leading-5 text-muted-foreground">
+                      {mediaLabel(job.providerModel.mediaKind, job.task)} with{" "}
+                      {job.providerModel.displayName}
+                      {job.project ? ` in ${job.project.name}` : ""}
+                      {membership.role === "ORGANIZATION_OWNER"
+                        ? `, by ${job.createdBy.name}`
+                        : ""}
+                      {job.localeIntent &&
+                      job.localeIntent.preset !== "auto" ? (
+                        <>
+                          {" "}
+                          {CREATIVE_LOCALE_PRESETS.find(
+                            (preset) => preset.id === job.localeIntent?.preset,
+                          )?.flag ?? "🌐"}{" "}
+                          {job.localeIntent.language}
+                        </>
+                      ) : null}
+                    </span>
+                    <time
+                      dateTime={job.createdAt.toISOString()}
+                      className="block text-xs text-subtle-foreground"
+                    >
+                      {formatDateTime(job.createdAt)}
+                    </time>
+                  </span>
+                  <span className="col-start-2 flex items-center gap-3 sm:col-start-3 sm:min-w-32 sm:flex-col sm:items-end sm:gap-1">
+                    <JobStatusLabel status={job.status} />
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {job.status === "SUCCEEDED"
+                        ? `${BigInt(job.chargedCredits).toLocaleString("en-US")} credits`
+                        : job.status === "FAILED" || job.status === "CANCELLED"
+                          ? "Not charged"
+                          : `${BigInt(job.reservedCredits).toLocaleString("en-US")} credits on hold`}
+                    </span>
+                  </span>
+                  <span className="col-span-full empty:hidden sm:col-start-2">
+                    <HistoryErrorSummary
+                      status={job.status}
+                      errorCode={job.errorCode}
+                      errorMessage={job.errorMessage}
+                    />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
-        {result.nextCursor && (
-          <Link
-            className="inline-flex rounded-xl border border-border bg-card px-5 py-3 font-semibold text-primary"
-            href={{
-              pathname: base,
-              query: {
-                ...Object.fromEntries(query),
-                cursor: result.nextCursor,
-              },
-            }}
-          >
-            Older jobs →
-          </Link>
-        )}
+        {result.nextCursor ? (
+          <div className="mt-5 flex justify-center">
+            <Button asChild variant="secondary">
+              <Link
+                href={{
+                  pathname: base,
+                  query: {
+                    ...Object.fromEntries(query),
+                    cursor: result.nextCursor,
+                  },
+                }}
+              >
+                Show older
+              </Link>
+            </Button>
+          </div>
+        ) : null}
       </div>
     </main>
   );

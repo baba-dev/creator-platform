@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDate } from "@/lib/job-display";
 import { MEMBER_STORAGE_QUOTA_BYTES } from "@aiwa/organizations";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -202,7 +203,7 @@ export function MemberTable({
                   </td>
                   <td className="p-4 tabular-nums">
                     {isOwner ? (
-                      "Owner — not editable"
+                      "No cap"
                     ) : member.role === "ORGANIZATION_VIEWER" ? (
                       "Not applicable"
                     ) : canManage ? (
@@ -251,7 +252,7 @@ export function MemberTable({
                     {formatBinaryBytes(MEMBER_STORAGE_QUOTA_BYTES)}
                   </td>
                   <td className="p-4 tabular-nums">
-                    {new Date(member.createdAt).toLocaleDateString("en-OM")}
+                    {formatDate(member.createdAt)}
                   </td>
                   <td className="p-4">
                     {canManage && !isOwner ? (

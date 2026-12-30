@@ -68,6 +68,7 @@ export function WorkspaceShell({
 
   return (
     <div
+      data-surface="app"
       className={`min-h-screen min-w-0 bg-background text-foreground transition-all duration-200 lg:grid ${
         collapsed
           ? "lg:grid-cols-[68px_minmax(0,1fr)]"
@@ -90,7 +91,9 @@ export function WorkspaceShell({
         {header}
         {mobileHeader}
         <div className="min-w-0">{children}</div>
-        <LearnHelp />
+        <div className="pb-16 pr-20 lg:pb-2">
+          <LearnHelp />
+        </div>
         {activityCenter}
         {assistantWidget}
       </div>

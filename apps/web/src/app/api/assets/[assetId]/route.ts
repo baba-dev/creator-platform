@@ -1,4 +1,5 @@
 import { normalizeAssetName, normalizeTagName } from "@aiwa/assets";
+import { loadAssetPreviewStatuses } from "@/lib/asset-preview-status";
 import {
   resolveAssetStorageForAsset,
   OneDriveAssetStorage,
@@ -336,6 +337,26 @@ export async function PATCH(
         include: {
           project: { select: { id: true, name: true } },
           folder: { select: { id: true, name: true } },
+          variants: {
+            where: {
+              kind: {
+                in: [
+                  "THUMBNAIL",
+                  "PREVIEW",
+                  "POSTER",
+                  "STORYBOARD",
+                  "WAVEFORM",
+                ],
+              },
+            },
+            select: {
+              id: true,
+              kind: true,
+              mimeType: true,
+              width: true,
+              height: true,
+            },
+          },
           tagAssignments: {
             include: { tag: { select: { id: true, name: true } } },
           },
@@ -357,9 +378,17 @@ export async function PATCH(
       },
     });
 
+    // Match the list response: the library swaps this row in as returned.
+    const previews = await loadAssetPreviewStatuses(input.organizationId, [
+      asset,
+    ]);
     return NextResponse.json({
       asset: {
         ...asset,
+        previews: previews.get(asset.id) ?? [],
+        objectKey: undefined,
+        externalFileId: undefined,
+        sha256: undefined,
         byteSize: asset.byteSize.toString(),
         createdAt: asset.createdAt.toISOString(),
         updatedAt: asset.updatedAt.toISOString(),

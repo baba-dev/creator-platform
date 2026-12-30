@@ -1,6 +1,6 @@
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { db } from "@aiwa/db";
-import Link from "next/link";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   MemberTable,
   type MemberRow,
@@ -70,19 +70,12 @@ export default async function Team({
   }));
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="px-4 py-8 sm:px-7 lg:px-10">
-        <Link
-          href={`/app/${organizationSlug}`}
-          className="text-sm font-semibold text-primary"
-        >
-          ← Workspace
-        </Link>
-        <h1 className="font-display mt-4 text-4xl font-semibold">
-          Team & Members
-        </h1>
-        <p className="mb-6 mt-2 text-sm text-muted-foreground">
-          People with access to {membership.organization.name}.
-        </p>
+      <div className="mx-auto max-w-6xl px-4 py-7 sm:px-7 lg:py-10">
+        <PageHeader
+          className="mb-6"
+          title="Team"
+          description={`People who can work in ${membership.organization.name}, and what they can spend.`}
+        />
         <MemberTable
           members={rows}
           organizationId={organizationId}

@@ -7,7 +7,7 @@ import {
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { CreativeSurface, Eyebrow } from "@/components/ui/creative";
+import { CreativeSurface } from "@/components/ui/creative";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/admin/primitives";
 import { AudioWaveformPlayer } from "@/components/ui/audio-waveform-player";
@@ -136,7 +136,6 @@ function modelOptionLabel(model: StudioChatModel): string {
 }
 
 export function CharacterChatWorkspace({
-  organizationSlug,
   organizationId,
   canGenerate,
   defaultModelId,
@@ -726,23 +725,16 @@ export function CharacterChatWorkspace({
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-65px)] max-w-[1600px] flex-col p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto flex h-[calc(100dvh-65px)] max-w-[1600px] flex-col p-4 sm:p-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <div className="flex items-center gap-2">
-            <Eyebrow>Studio / {organizationSlug} / Chat</Eyebrow>
-            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
-              {textModels.length} {textModels.length === 1 ? "model" : "models"}{" "}
-              ready
-            </span>
-          </div>
-          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Character Chat
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl">
+            Character chat
           </h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Multi-turn persona dialogues with task-verified models from your
-            configured AI providers.
+          <p className="mt-1 text-sm text-muted-foreground">
+            Talk with a persona to find its voice, test dialogue or explore an
+            idea.
           </p>
         </div>
 
@@ -854,7 +846,7 @@ export function CharacterChatWorkspace({
 
       {/* Main Spacious Chat Canvas */}
       <div className="mt-2 flex min-h-0 flex-1 flex-col">
-        <CreativeSurface className="flex min-h-[620px] flex-1 flex-col overflow-hidden">
+        <CreativeSurface className="flex min-h-[420px] flex-1 flex-col overflow-hidden">
           {/* Active Persona Banner */}
           {selectedPersona && (
             <div className="flex items-center justify-between border-b border-border bg-surface-sunken/60 px-5 py-3">

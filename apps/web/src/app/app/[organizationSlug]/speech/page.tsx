@@ -9,10 +9,11 @@ export default async function SpeechPage({
     voiceKey?: string;
     speechRate?: string;
     learn?: string;
+    projectId?: string;
   }>;
 }) {
   const { organizationSlug } = await params;
-  const { voiceKey, speechRate, learn } = await searchParams;
+  const { voiceKey, speechRate, learn, projectId } = await searchParams;
   const parsedRate = Number.parseFloat(speechRate ?? "");
   const initialSpeechRate =
     Number.isFinite(parsedRate) && parsedRate >= 0.5 && parsedRate <= 2
@@ -26,6 +27,7 @@ export default async function SpeechPage({
       slug={organizationSlug}
       kind="speech"
       learnPostId={learn}
+      initialProjectId={projectId}
       initialVoiceKey={initialVoiceKey}
       initialSpeechRate={initialSpeechRate}
     />

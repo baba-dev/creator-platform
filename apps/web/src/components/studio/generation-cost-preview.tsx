@@ -153,113 +153,52 @@ export function GenerationCostPreview({
     <>
       <section
         aria-label="Generation cost preview"
-        className={`rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5 ${className ?? ""}`}
+        className={`rounded-2xl border border-border bg-card px-4 py-3.5 ${className ?? ""}`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Icon name="credits" className="size-5" aria-hidden="true" />
-            </span>
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">
-                Generation cost
-              </h3>
-              <p className="text-xs text-muted-foreground">
-                {modelName ?? "Review your generation estimate"}
-              </p>
-            </div>
-          </div>
-          {quote ? (
-            <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${expired ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}
-            >
-              {expired
-                ? "Quote expired"
-                : fixed
-                  ? "Fixed quote"
-                  : "Usage estimate"}
-            </span>
-          ) : null}
-        </div>
         {quote ? (
           <>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <div className="min-w-0 rounded-xl border border-border bg-surface-sunken p-3">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Icon name="credits" className="size-4" aria-hidden="true" />
-                  Estimated charge
-                </div>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-foreground">
-                  {digits(quote.estimatedCredits)}{" "}
-                  <span className="text-xs font-medium text-muted-foreground">
-                    credits
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+              <div>
+                <h3 className="text-xs text-muted-foreground">
+                  {fixed ? "Cost" : "Estimated cost"}
+                </h3>
+                <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 tabular-nums">
+                  <span className="text-2xl font-semibold tracking-tight text-foreground">
+                    {digits(quote.estimatedCredits)}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    credits{estimatedOmr ? ` (${estimatedOmr})` : ""}
                   </span>
                 </p>
-                <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-                  {estimatedOmr ?? "OMR unavailable"}
-                </p>
               </div>
-              <div className="min-w-0 rounded-xl border border-border bg-surface-sunken p-3">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Icon name="shield" className="size-4" aria-hidden="true" />
-                  {fixed
-                    ? "Confirmed quote"
-                    : staged
-                      ? "Planned total"
-                      : "Maximum hold"}
-                </div>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-foreground">
-                  {digits(max)}{" "}
-                  <span className="text-xs font-medium text-muted-foreground">
-                    credits
-                  </span>
-                </p>
-                <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-                  {reservedOmr ?? "OMR unavailable"}
-                </p>
+              <div className="text-xs leading-5 text-muted-foreground sm:text-right">
+                {walletCredits !== undefined && walletCredits !== null ? (
+                  <p className="tabular-nums">
+                    You have {digits(walletCredits)} credits
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  className="inline-flex min-h-8 items-center font-semibold text-primary hover:underline"
+                  onClick={() => setOpen(true)}
+                >
+                  View price details
+                </button>
               </div>
             </div>
-            {walletCredits !== undefined && walletCredits !== null && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-primary/5 px-3 py-2 text-xs">
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  <Icon name="assets" className="size-4" aria-hidden="true" />{" "}
-                  Available wallet
-                </span>
-                <span className="font-semibold tabular-nums text-foreground">
-                  {digits(walletCredits)} credits
-                </span>
-              </div>
-            )}
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <Icon
-                  name={billingIcon(mediaKind)}
-                  className="size-4"
-                  aria-hidden="true"
-                />
-                {usage
-                  ? `${digits(usage.quantity)} ${usage.isEstimate ? "estimated " : ""}${usageName(usage.unit)}`
-                  : quote.billableSeconds
-                    ? `${quote.billableSeconds} billable seconds`
-                    : quote.quotedQuantity
-                      ? `${quote.quotedQuantity} billable ${usageName(quote.pricingDimension ?? "REQUEST")}`
-                      : "Model-specific billing"}
-              </span>
-              <span>
-                {fixed
-                  ? "Fixed rate"
-                  : staged
-                    ? "Separately billed steps"
-                    : "Settles on actual usage"}
-              </span>
-            </div>
+            {!fixed ? (
+              <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                {staged
+                  ? `Planned total: ${digits(max)} credits. Each step is billed on its own.`
+                  : `Up to ${digits(max)} credits are held while it runs. You pay for what is used and the rest comes back.`}
+              </p>
+            ) : null}
             {canAfford === false && (
               <p
                 role="alert"
                 className="mt-3 text-xs font-medium text-destructive"
               >
-                Insufficient balance to cover the maximum hold.{" "}
-                <BillingLink newTab />
+                You need more credits for this. <BillingLink newTab />
               </p>
             )}
             {canSpend === false && (
@@ -267,36 +206,23 @@ export function GenerationCostPreview({
                 role="alert"
                 className="mt-2 text-xs font-medium text-destructive"
               >
-                This job exceeds your spending allowance.
+                This is over your monthly spending cap.
               </p>
             )}
             {expired && (
               <p className="mt-2 text-xs text-destructive">
-                Quote expired. Refresh your estimate before generating.
+                This price has expired. Change any setting to refresh it.
               </p>
             )}
-            <Button
-              type="button"
-              variant="secondary"
-              className="mt-4 w-full justify-between gap-2"
-              onClick={() => setOpen(true)}
-            >
-              <span className="flex items-center gap-2">
-                <Icon name="activity" className="size-4" aria-hidden="true" />{" "}
-                View pricing breakdown
-              </span>
-              <Icon name="chevron" className="size-4" aria-hidden="true" />
-            </Button>
           </>
         ) : (
           <div
-            className="mt-4 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground"
+            className="text-sm leading-6 text-muted-foreground"
             role="status"
           >
             {pending
-              ? "Calculating your quote…"
-              : (error ??
-                "Choose a model and generation settings to see your estimate.")}
+              ? "Working out the cost…"
+              : (error ?? "The cost appears here before you generate.")}
           </div>
         )}
         {quote && error && (

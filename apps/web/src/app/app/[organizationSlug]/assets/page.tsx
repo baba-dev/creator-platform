@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { DEFAULT_ORGANIZATION_STORAGE_QUOTA_BYTES } from "@aiwa/assets";
 import { db } from "@aiwa/db";
@@ -50,14 +49,7 @@ export default async function AssetLibraryPage({
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="creative-glow pointer-events-none fixed inset-0" />
       <div className="relative mx-auto max-w-[1800px] px-4 py-7 sm:px-7 lg:px-9 lg:py-10">
-        <Link
-          href={`/app/${organizationSlug}`}
-          className="mb-4 inline-flex min-h-10 items-center text-sm font-semibold text-primary"
-        >
-          ← Workspace
-        </Link>
         <AssetLibrary
           organizationId={organizationId}
           canManage={hasOrganizationPermission(

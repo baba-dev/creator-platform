@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/icon";
+import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import {
   GenerationCostPreview,
@@ -16,8 +17,7 @@ import {
 } from "@/components/studio/generation-cost-preview";
 import { retailMicroUsdApprox } from "@/lib/customer-cost-breakdown";
 import { formatBaisa } from "@/lib/format-baisa";
-import { Eyebrow } from "@/components/ui/creative";
-import { StatusDot, Tape } from "@/components/ui/sketch";
+import { StatusDot } from "@/components/ui/sketch";
 import { AudioWaveformPlayer } from "@/components/ui/audio-waveform-player";
 import { ProcessFeedback } from "@/components/process/process-feedback";
 import { announceGenerationStarted } from "@/lib/generation-activity";
@@ -812,49 +812,18 @@ export function SpokespersonStudio({
 
   return (
     <div className="space-y-8">
-      {/* Studio Header */}
-      <header className="relative flex flex-col gap-4 rounded-3xl border border-border bg-card p-6 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-        <Tape className="left-6 -top-2" />
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Eyebrow>Flagship Video Studio</Eyebrow>
-            <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
-              OmniHuman 1.5 + Seed-TTS 2.0
-            </span>
-          </div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground lg:text-3xl">
-            AI Spokesperson
-          </h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">
-            Generate photorealistic, lip-synchronized talking presenters from a
-            single portrait photo and script. Powered by BytePlus OmniHuman 1.5
-            and Seed Speech neural narration.
+      <PageHeader
+        title="AI spokesperson"
+        description="Turn one portrait and a script, or an audio track, into a talking presenter."
+        actions={
+          <p className="text-sm text-muted-foreground">
+            <strong className="tabular-nums text-foreground">
+              {BigInt(data?.balance ?? 0).toLocaleString("en-US")}
+            </strong>{" "}
+            credits available
           </p>
-        </div>
-
-        {/* Wallet & Balance Transparency Card */}
-        <div className="flex shrink-0 items-center gap-4 rounded-2xl border border-border bg-surface-sunken p-4">
-          <div className="space-y-1">
-            <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Workspace Wallet
-            </span>
-            <div className="flex items-baseline gap-2">
-              <span className="font-mono text-xl font-bold tabular-nums text-foreground">
-                {Number(data?.balance ?? 0).toLocaleString()}
-              </span>
-              <span className="text-xs font-medium text-muted-foreground">
-                credits
-              </span>
-            </div>
-          </div>
-          <Link
-            href={`/app/${encodeURIComponent(organizationSlug)}` as Route}
-            className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            Workspace
-          </Link>
-        </div>
-      </header>
+        }
+      />
 
       {/* Configuration Advisory */}
       {!isConfigured && (
@@ -863,12 +832,11 @@ export function SpokespersonStudio({
             <Icon name="wand" className="size-5 shrink-0 text-warning" />
             <div>
               <p className="text-sm font-semibold text-foreground">
-                Provider credentials missing for full spokesperson pipeline
+                AI spokesperson is not ready in this workspace
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                OmniHuman 1.5 requires BytePlus Vision credentials (Access Key
-                ID and Secret Access Key) and Seed Speech requires BytePlus
-                Voice API tokens.
+                You can prepare a portrait and script now. Contact your
+                administrator to finish connecting the video and voice services.
               </p>
             </div>
           </div>
@@ -933,7 +901,7 @@ export function SpokespersonStudio({
                   <Icon name="image" className="size-7" />
                 </div>
                 <h3 className="font-display text-base font-semibold text-white">
-                  No Avatar Portrait Selected
+                  No portrait selected
                 </h3>
                 <p className="mt-1 max-w-xs text-xs text-white/60">
                   Choose a portrait from your organization library or upload a
@@ -986,11 +954,11 @@ export function SpokespersonStudio({
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="font-display text-base font-semibold text-foreground">
-                  Select Spokesperson Avatar
+                  Choose a presenter
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Clear, front-facing portrait with neutral lighting ($&lt;5$MB,
-                  JPEG/PNG)
+                  A clear, front-facing portrait in even light. JPEG or PNG,
+                  under 5 MB.
                 </p>
               </div>
               <label className="cursor-pointer">
@@ -1006,15 +974,14 @@ export function SpokespersonStudio({
                 />
                 <span className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-input bg-card px-3 text-xs font-semibold text-foreground shadow-xs transition-colors hover:bg-accent">
                   <Icon name="upload" className="size-3.5" />
-                  {avatarUploadBusy ? "Uploading…" : "Upload Portrait"}
+                  {avatarUploadBusy ? "Uploading…" : "Upload portrait"}
                 </span>
               </label>
             </div>
 
             <div className="rounded-2xl border border-dashed border-border bg-surface-sunken p-4 text-xs text-muted-foreground">
-              Use a real portrait from your organization library or upload a new
-              front-facing JPEG/PNG. Curated stock avatars are intentionally not
-              shown until they are backed by licensed source assets.
+              Choose a portrait from your library or upload one. Only use photos
+              of people who have agreed to appear.
             </div>
 
             {/* Asset Library Avatars */}

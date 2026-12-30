@@ -3,35 +3,29 @@ import { publishedContent } from "@aiwa/learn";
 import Link from "next/link";
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { GenerationStudio } from "@/components/studio/generation-studio";
-import { Icon, type IconName } from "@/components/ui/icon";
-import { Eyebrow } from "@/components/ui/creative";
+import { Icon } from "@/components/ui/icon";
+import { PageHeader } from "@/components/ui/page-header";
 import { requireOrganizationPermission } from "@/lib/request-auth";
 import { getAvailableStudioModels } from "@/lib/studio-model-discovery";
 
 const pages = {
   image: {
-    title: "Image generation",
+    title: "Create an image",
     description:
-      "Turn a thought into something you can see. Choose the model, frame and finish, then keep the results in your library.",
-    icon: "image",
+      "Describe it, choose a frame and finish, and see the cost before you generate.",
     mode: "IMAGE",
-    accent: "bg-primary/10 text-primary",
   },
   video: {
-    title: "Video generation",
+    title: "Create a video",
     description:
-      "Compose your shot, set the format and duration, and follow each render from the first idea to the finished asset.",
-    icon: "video",
+      "Describe the shot, set its length and format, and see the cost before you generate.",
     mode: "VIDEO",
-    accent: "bg-info/10 text-info",
   },
   speech: {
-    title: "Speech generation",
+    title: "Create a voiceover",
     description:
-      "Give your writing a voice. Set the speaker and pace, then save the narration to your media library.",
-    icon: "voice",
+      "Write the script, choose a voice and pace, and see the cost before you generate.",
     mode: "VOICE",
-    accent: "bg-accent/10 text-accent",
   },
 } as const;
 
@@ -39,12 +33,14 @@ export async function GenerationWorkspace({
   slug,
   kind,
   learnPostId,
+  initialProjectId,
   initialVoiceKey,
   initialSpeechRate,
 }: {
   slug: string;
   kind: keyof typeof pages;
   learnPostId?: string;
+  initialProjectId?: string;
   initialVoiceKey?: string;
   initialSpeechRate?: number;
 }) {
@@ -66,31 +62,19 @@ export async function GenerationWorkspace({
   return (
     <main className="relative min-h-screen min-w-0 bg-background px-4 py-7 text-foreground sm:px-7 lg:px-9 lg:py-10">
       <div className="creative-glow pointer-events-none absolute inset-0" />
-      <div className="relative w-full min-w-0 space-y-7">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="max-w-2xl">
-            <Eyebrow>Creative tools / {kind}</Eyebrow>
-            <div className="mt-3 flex items-center gap-3">
-              <span
-                className={`grid size-11 shrink-0 place-items-center rounded-2xl ${page.accent}`}
-              >
-                <Icon name={page.icon as IconName} className="size-5" />
-              </span>
-              <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                {page.title}
-              </h1>
-            </div>
-            <p className="mt-3 text-sm leading-6 text-muted-foreground">
-              {page.description}
-            </p>
-          </div>
-          <Link
-            href={`/app/${slug}/assets`}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-xs hover:border-primary/40"
-          >
-            <Icon name="assets" className="size-4" /> Open asset library
-          </Link>
-        </div>
+      <div className="relative w-full min-w-0 space-y-6">
+        <PageHeader
+          title={page.title}
+          description={page.description}
+          actions={
+            <Link
+              href={`/app/${slug}/assets`}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground shadow-xs hover:border-primary/40"
+            >
+              <Icon name="assets" className="size-4" /> Asset library
+            </Link>
+          }
+        />
         <GenerationStudio
           key={kind}
           organizationId={membership.organizationId}
@@ -101,6 +85,7 @@ export async function GenerationWorkspace({
           )}
           initialPrompt={initialPrompt}
           initialMode={page.mode}
+          initialProjectId={initialProjectId}
           variant="advanced"
           promptEnhancementModels={promptEnhancement?.models ?? []}
           promptEnhancementDefaultModelId={

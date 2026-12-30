@@ -1463,6 +1463,45 @@ describe("voice processing", () => {
     );
   });
 
+  it("records why a held voice job failed without exposing provider text", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const p = provider();
+    vi.mocked(p.submit).mockRejectedValue(
+      new ProviderRequestError("private provider detail", true, {
+        code: "INVALID_PROVIDER_RESPONSE",
+        stage: "parsing",
+        providerRequestId: "2026-log-1",
+      }),
+    );
+    mocks.db.generationJob.findUniqueOrThrow.mockResolvedValue({
+      ...voiceBase,
+      status: "QUEUED",
+    });
+
+    await processVoiceJob("job1", p);
+
+    const providerFailure = {
+      code: "INVALID_PROVIDER_RESPONSE",
+      stage: "parsing",
+      providerRequestId: "2026-log-1",
+    };
+    expect(mocks.db.generationJob.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "MANUAL_REVIEW",
+          errorCode: "PROVIDER_OUTCOME_UNKNOWN",
+          outputPayload: { providerFailure },
+        }),
+      }),
+    );
+    expect(mocks.release).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith("Voice generation held for review.", {
+      jobId: "job1",
+      ...providerFailure,
+    });
+    log.mockRestore();
+  });
+
   it("does not replay jobs that are not QUEUED", async () => {
     const p = provider();
     mocks.db.generationJob.findUniqueOrThrow.mockResolvedValue({

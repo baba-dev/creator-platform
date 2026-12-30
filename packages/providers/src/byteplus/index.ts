@@ -1267,6 +1267,72 @@ async function parseJsonResponse<T>(
   return parsed.data;
 }
 
+function withProviderRequestId(error: unknown, requestId: string): unknown {
+  if (!(error instanceof ProviderRequestError)) return error;
+  return new ProviderRequestError(error.message, error.retryable, {
+    cause: error.cause,
+    code: error.code,
+    stage: error.stage,
+    rateLimited: error.rateLimited,
+    providerRequestId: requestId,
+  });
+}
+
+type SeedAudioCue = { startMs: number; endMs: number; text: string };
+
+/**
+ * Subtitles are optional metadata: BytePlus may return partial or empty cues,
+ * notably for music without speech. Drop unusable cues instead of rejecting
+ * audio that was already generated and billed.
+ */
+function parseSeedAudioSubtitle(data: unknown): {
+  text: string;
+  sentences: SeedAudioCue[];
+  words: SeedAudioCue[];
+} | null {
+  const record = (value: unknown): Record<string, unknown> | null =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  const list = (value: unknown, maximum: number): Record<string, unknown>[] =>
+    (Array.isArray(value) ? value.slice(0, maximum) : []).flatMap((item) => {
+      const parsed = record(item);
+      return parsed ? [parsed] : [];
+    });
+  const cue = (
+    item: Record<string, unknown>,
+    maximumText: number,
+  ): SeedAudioCue[] => {
+    const { start_time: start, end_time: end, text } = item;
+    if (
+      typeof start !== "number" ||
+      typeof end !== "number" ||
+      !Number.isFinite(start) ||
+      !Number.isFinite(end) ||
+      start < 0 ||
+      end < start ||
+      typeof text !== "string" ||
+      !text ||
+      text.length > maximumText
+    )
+      return [];
+    return [{ startMs: Math.round(start), endMs: Math.round(end), text }];
+  };
+
+  const subtitle = record(record(data)?.subtitle);
+  if (!subtitle) return null;
+  const sentences = list(subtitle.sentences, 2_000);
+  return {
+    text:
+      typeof subtitle.text === "string" ? subtitle.text.slice(0, 12_000) : "",
+    sentences: sentences.flatMap((sentence) => cue(sentence, 3_000)),
+    words: sentences
+      .flatMap((sentence) => list(sentence.words, 20_000))
+      .slice(0, 20_000)
+      .flatMap((word) => cue(word, 500)),
+  };
+}
+
 function parseSpeechChunks(body: string): z.infer<typeof speechChunkSchema>[] {
   const parseValue = (value: unknown) => {
     const parsed = speechChunkSchema.safeParse(value);
@@ -1842,109 +1908,71 @@ export function createBytePlusProvider(
               timeoutMs,
               idleTimeoutMs,
             );
-            await assertSuccessfulResponse(response);
-            const body = await readResponseText(
-              response,
-              MAX_SPEECH_RESPONSE_BYTES,
-            );
-            let data: unknown;
-            try {
-              data = JSON.parse(body);
-            } catch {
-              throw new ProviderRequestError(
-                "BytePlus returned an invalid Seed Audio response",
-                true,
-                { code: "INVALID_PROVIDER_RESPONSE" },
-              );
-            }
-            const parsed = z
-              .object({
-                code: z.number().optional(),
-                message: z.string().optional(),
-                audio: z.string().min(1),
-                duration: z.number().positive().max(120).optional(),
-                original_duration: z.number().positive().max(120),
-                subtitle: z
-                  .object({
-                    text: z.string().max(12_000),
-                    sentences: z
-                      .array(
-                        z.object({
-                          start_time: z.number().int().nonnegative(),
-                          end_time: z.number().int().nonnegative(),
-                          text: z.string().max(3_000),
-                          words: z
-                            .array(
-                              z.object({
-                                start_time: z.number().int().nonnegative(),
-                                end_time: z.number().int().nonnegative(),
-                                text: z.string().max(500),
-                              }),
-                            )
-                            .max(20_000)
-                            .optional(),
-                        }),
-                      )
-                      .max(2_000)
-                      .optional(),
-                  })
-                  .optional(),
-              })
-              .safeParse(data);
-            const status = z.object({ code: z.number() }).safeParse(data);
-            if (status.success && status.data.code !== 0)
-              throw new ProviderRequestError(
-                "BytePlus Seed Audio generation failed",
-                false,
-                { code: "PROVIDER_REJECTED" },
-              );
-            if (!parsed.success)
-              throw new ProviderRequestError(
-                "BytePlus returned incomplete Seed Audio output or usage",
-                true,
-                { code: "INVALID_PROVIDER_RESPONSE" },
-              );
             const requestId = providerIdentifierSchema.safeParse(
               response.headers?.get("x-tt-logid"),
             );
-            const mediaType = {
-              mp3: "audio/mpeg",
-              wav: "audio/wav",
-              pcm: "audio/L16",
-              ogg_opus: "audio/ogg",
-            }[input.data.format];
-            const subtitle = parsed.data.subtitle
-              ? {
-                  text: parsed.data.subtitle.text,
-                  sentences: (parsed.data.subtitle.sentences ?? []).map(
-                    (sentence) => ({
-                      startMs: sentence.start_time,
-                      endMs: sentence.end_time,
-                      text: sentence.text,
-                    }),
-                  ),
-                  words: (parsed.data.subtitle.sentences ?? []).flatMap(
-                    (sentence) =>
-                      (sentence.words ?? []).map((word) => ({
-                        startMs: word.start_time,
-                        endMs: word.end_time,
-                        text: word.text,
-                      })),
-                  ),
-                }
-              : null;
-            return {
-              providerRequestId: requestId.success
-                ? requestId.data
-                : stableRequestId("seed-audio", submission.idempotencyKey),
-              status: "succeeded",
-              inlineOutputs: [{ mediaType, dataBase64: parsed.data.audio }],
-              rawUsage: {
-                generatedSeconds: parsed.data.original_duration,
-                durationSeconds: parsed.data.duration ?? null,
-                subtitle,
-              },
-            };
+            try {
+              await assertSuccessfulResponse(response);
+              const body = await readResponseText(
+                response,
+                MAX_SPEECH_RESPONSE_BYTES,
+              );
+              let data: unknown;
+              try {
+                data = JSON.parse(body);
+              } catch {
+                throw new ProviderRequestError(
+                  "BytePlus returned an invalid Seed Audio response",
+                  true,
+                  { code: "INVALID_PROVIDER_RESPONSE" },
+                );
+              }
+              const parsed = z
+                .object({
+                  code: z.number().optional(),
+                  message: z.string().optional(),
+                  audio: z.string().min(1),
+                  duration: z.number().positive().max(120).optional(),
+                  original_duration: z.number().positive().max(120),
+                })
+                .safeParse(data);
+              const status = z.object({ code: z.number() }).safeParse(data);
+              if (status.success && status.data.code !== 0)
+                throw new ProviderRequestError(
+                  "BytePlus Seed Audio generation failed",
+                  false,
+                  { code: "PROVIDER_REJECTED" },
+                );
+              if (!parsed.success)
+                throw new ProviderRequestError(
+                  "BytePlus returned incomplete Seed Audio output or usage",
+                  true,
+                  { code: "INVALID_PROVIDER_RESPONSE" },
+                );
+              const mediaType = {
+                mp3: "audio/mpeg",
+                wav: "audio/wav",
+                pcm: "audio/L16",
+                ogg_opus: "audio/ogg",
+              }[input.data.format];
+              return {
+                providerRequestId: requestId.success
+                  ? requestId.data
+                  : stableRequestId("seed-audio", submission.idempotencyKey),
+                status: "succeeded",
+                inlineOutputs: [{ mediaType, dataBase64: parsed.data.audio }],
+                rawUsage: {
+                  generatedSeconds: parsed.data.original_duration,
+                  durationSeconds: parsed.data.duration ?? null,
+                  subtitle: parseSeedAudioSubtitle(data),
+                },
+              };
+            } catch (error) {
+              // Keep BytePlus's reference so a held job can be reconciled.
+              throw requestId.success
+                ? withProviderRequestId(error, requestId.data)
+                : error;
+            }
           }
           const input = bytePlusVoiceInputSchema.safeParse(submission.input);
           if (!input.success) {

@@ -165,6 +165,22 @@ function providerRequestFailureCode(error: ProviderRequestError): string {
     : "PROVIDER_REJECTED";
 }
 
+/** Safe diagnostics for a held job: codes and references, never provider text. */
+function providerFailureDetails(error: unknown) {
+  if (!(error instanceof ProviderRequestError))
+    return { code: error instanceof Error ? error.name : "UnknownError" };
+  return {
+    code:
+      error.code && SAFE_FAILURE_CODE.test(error.code)
+        ? error.code
+        : "UNKNOWN_PROVIDER_ERROR",
+    ...(error.stage ? { stage: error.stage } : {}),
+    ...(error.providerRequestId
+      ? { providerRequestId: error.providerRequestId }
+      : {}),
+  };
+}
+
 export async function failJob(
   id: string,
   message: string,
@@ -1872,6 +1888,9 @@ export async function processVoiceJob(
               completedSegments: error.completedSegments,
               providerRequestIds: error.providerRequestIds,
             },
+            ...(error.cause
+              ? { providerFailure: providerFailureDetails(error.cause) }
+              : {}),
           },
           errorCode: error.code,
           errorMessage: error.message,
@@ -1901,10 +1920,16 @@ export async function processVoiceJob(
       );
       return;
     }
+    const providerFailure = providerFailureDetails(error);
+    console.error("Voice generation held for review.", {
+      jobId: id,
+      ...providerFailure,
+    });
     await db.generationJob.updateMany({
       where: { id, status: "SUBMITTED" },
       data: {
         status: "MANUAL_REVIEW",
+        outputPayload: { providerFailure },
         errorCode: "PROVIDER_OUTCOME_UNKNOWN",
         errorMessage:
           "Provider outcome needs review. Credits remain reserved; no automatic resubmission.",

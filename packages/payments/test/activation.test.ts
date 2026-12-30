@@ -51,16 +51,14 @@ it("limits the offer and the actual intention to the same authorized method and 
   const diagnostics = gatewayDiagnostics(env);
   expect(diagnostics.methods).toBe("OmanNet");
   expect(JSON.stringify(diagnostics)).not.toContain(org);
-  const send = vi
-    .fn<typeof fetch>()
-    .mockResolvedValue(
-      Response.json({
-        id: "example",
-        intention_order_id: 222,
-        client_secret: "example",
-        special_reference: "pay",
-      }),
-    );
+  const send = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json({
+      id: "example",
+      intention_order_id: 222,
+      client_secret: "example",
+      special_reference: "pay",
+    }),
+  );
   const input = {
     paymentId: "pay",
     organizationId: org,

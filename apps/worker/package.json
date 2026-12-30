@@ -29,13 +29,19 @@
     "@aiwa/payments": "workspace:*",
     "@aiwa/providers": "workspace:*",
     "@aiwa/validation": "workspace:*",
+    "@fontsource/bricolage-grotesque": "^5.2.0",
+    "@fontsource/manrope": "^5.2.0",
+    "@fontsource/noto-sans-arabic": "^5.2.0",
     "@prisma/client": "6.19.3",
+    "bidi-js": "1.0.3",
     "bullmq": "6.3.5",
     "ioredis": "^5.8.1",
+    "pdfkit": "0.17.2",
     "sharp": "0.35.5",
     "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@types/pdfkit": "^0.17.0",
     "tsup": "^8.5.0",
     "tsx": "^4.20.6",
     "vitest": "^4.1.11"

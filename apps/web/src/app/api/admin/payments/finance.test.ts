@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { it, expect, beforeEach, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
+  documents: vi.fn(),
+  pdf: vi.fn(),
   trusted: vi.fn(),
   limit: vi.fn(),
   check: vi.fn(),
@@ -21,6 +23,8 @@ vi.mock("@/lib/rate-limit", () => ({
 vi.mock("@aiwa/db", () => ({ db: { auditEvent: { create: mocks.audit } } }));
 vi.mock("@aiwa/payments", () => ({
   financeRows: mocks.rows,
+  billingAction: mocks.documents,
+  downloadReceipt: mocks.pdf,
   actions: ["CHECK", "APPROVE"],
   caseKinds: ["REFUND"],
   reasons: ["WRITTEN_AGREEMENT"],
@@ -30,6 +34,8 @@ vi.mock("@aiwa/payments", () => ({
   recordFinanceReview: mocks.review,
   inquiryReasons: ["CUSTOMER_QUERY"],
 }));
+import { POST as documents } from "./documents/route";
+import { GET as pdf } from "../../organizations/[organizationId]/billing/documents/[id]/route";
 import { POST } from "./reconcile/route";
 vi.mock("@/lib/finance-report", () => import("../../../../lib/finance-report"));
 vi.mock("@/lib/format-baisa", () => import("../../../../lib/format-baisa"));
@@ -183,4 +189,64 @@ it("segregates test movements, escapes workspace formulas and audits adjustments
   expect(mocks.audit).toHaveBeenCalledOnce();
   mocks.events.mockResolvedValueOnce(Array(10001));
   expect((await download("?channel=test")).status).toBe(422);
+});
+
+it("enforces MFA, permission, origin and strict document action fields", async () => {
+  const data = {
+    key: randomUUID(),
+    channel: "manual",
+    paymentId: input.paymentId,
+    action: "RESEND",
+    recordId: randomUUID(),
+    reason: "OWNER_REQUEST",
+  };
+  const request = (extra: object = {}) =>
+    documents(
+      new Request(url + "documents", {
+        method: "POST",
+        body: JSON.stringify({ ...data, ...extra }),
+      }),
+    );
+  expect((await request()).status).toBe(403);
+  mocks.session.mockResolvedValueOnce({
+    user: {
+      id: "viewer",
+      platformRole: "PLATFORM_ADMIN",
+      twoFactorEnabled: true,
+    },
+  });
+  expect((await request()).status).toBe(403);
+  mocks.session.mockResolvedValue({
+    user: {
+      id: "finance",
+      platformRole: "FINANCE_ADMIN",
+      twoFactorEnabled: true,
+    },
+  });
+  mocks.trusted.mockReturnValueOnce(false);
+  expect((await request()).status).toBe(403);
+  expect((await request({ to: "other@example.org" })).status).toBe(400);
+  expect((await request({ amount: 10 })).status).toBe(400);
+  expect(mocks.documents).not.toHaveBeenCalled();
+  expect((await request()).status).toBe(200);
+  expect(mocks.documents).toHaveBeenCalledWith({ ...data, actorId: "finance" });
+});
+it("binds a private PDF to the session identity and organization and hides unavailable references", async () => {
+  const id = randomUUID(),
+    organizationId = input.paymentId;
+  const get = (ref: string = id) =>
+    pdf(new Request(url), {
+      params: Promise.resolve({ organizationId, id: ref }),
+    });
+  mocks.session.mockResolvedValueOnce(null);
+  expect((await get()).status).toBe(404);
+  expect((await get("invalid")).status).toBe(404);
+  expect(mocks.pdf).not.toHaveBeenCalled();
+  expect((await get()).status).toBe(404);
+  expect(mocks.pdf).toHaveBeenCalledWith(organizationId, "finance", id);
+  mocks.pdf.mockResolvedValueOnce(Buffer.from("pdf"));
+  const response = await get();
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(response.headers.get("content-disposition")).toContain(id + ".pdf");
+  expect(response.headers.get("content-type")).toBe("application/pdf");
 });

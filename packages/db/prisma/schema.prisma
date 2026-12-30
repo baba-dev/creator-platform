@@ -1828,3 +1828,61 @@ model PaymentCaseEvent {
   @@index([caseId,createdAt])
   @@index([createdAt])
 }
+
+// Immutable customer-safe financial facts. Rendering and delivery state live separately.
+model BillingRecord {
+  id             String @id @default(uuid())
+  sourceKey      String @unique
+  organizationId String
+  channel        String
+  paymentId      String
+  caseId         String?
+  originalId     String?
+  kind           String
+  workspace      String
+  issuer         String @default("Aiwa Creators")
+  method         String
+  amountBaisa    BigInt
+  creditChange   BigInt
+  holdChange     BigInt @default(0)
+  funded         Boolean @default(true)
+  historical     Boolean @default(false)
+  effectiveAt    DateTime
+  issuedAt       DateTime @default(now())
+  version        Int @default(1)
+  render         BillingRender?
+  deliveries     BillingDelivery[]
+
+  @@index([organizationId, effectiveAt])
+  @@index([paymentId, channel])
+  @@index([caseId])
+}
+
+model BillingRender {
+  recordId  String @id
+  record    BillingRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  status    String @default("PENDING")
+  nextAt    DateTime @default(now())
+  attempts  Int @default(0)
+  claim     String?
+  sha256    String?
+  pdf       Bytes? @db.MediumBlob
+  updatedAt DateTime @updatedAt
+
+  @@index([status, nextAt])
+}
+
+model BillingDelivery {
+  id            String @id @default(uuid())
+  recordId      String
+  record        BillingRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  requestKey    String @unique
+  ownerId       String
+  dueAt         DateTime
+  state         String @default("PENDING")
+  mailId        String? @unique
+  createdAt     DateTime @default(now())
+
+  @@index([state, dueAt])
+  @@index([recordId])
+}

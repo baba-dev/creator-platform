@@ -1,3 +1,4 @@
+import { DocumentHistory } from "./documents/history";
 import { ChargePanel, RepaymentForm } from "./charge-panel";
 import { db } from "@aiwa/db";
 import {
@@ -241,6 +242,14 @@ export async function Detail({
             ),
         )}
       </dl>
+      {r.kind !== "inbox" && r.channel !== "test" && (
+        <DocumentHistory
+          channel={r.kind}
+          paymentId={r.id}
+          paid={!!r.confirmed}
+          manage={manage}
+        />
+      )}
       {charges.map((c) => (
         <ChargePanel
           key={c.transactionId}

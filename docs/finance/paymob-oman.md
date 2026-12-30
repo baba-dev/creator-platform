@@ -1,8 +1,11 @@
-# Paymob Oman gateway (PAY-0–PAY-6)
+# Paymob Oman gateway (PAY-0–PAY-7)
 
 Gateway activation is separate from deployment. The initial server-side recharge
 choices are OMR 5, 10, 25 and 50. For approved returns and disputes follow the
 [Finance runbook](paymob-returns.md). All submission switches default to off.
+
+For owner receipts and verified email rollout, follow the
+[billing documents runbook](billing-documents.md).
 
 ## Configuration
 

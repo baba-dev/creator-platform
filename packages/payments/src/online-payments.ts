@@ -1,3 +1,4 @@
+import { captureBilling, captureEnabled } from "./billing-records";
 import { db, Prisma } from "@aiwa/db";
 import { grantCredits } from "@aiwa/credits";
 import {
@@ -283,6 +284,8 @@ export async function settleInTransaction(
           method,
         },
       });
+    if (!conflictingPending && captureEnabled())
+      await captureBilling(tx, "online", payment.id, "status");
     return "recorded";
   }
   let ledgerEntryId: string | null = null;
@@ -329,6 +332,8 @@ export async function settleInTransaction(
       },
     },
   });
+  if (captureEnabled())
+    await captureBilling(tx, "online", payment.id, "settled");
   return "settled";
 }
 

@@ -76,7 +76,7 @@ export async function enqueueMail(
   }
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value.replace(
     /[&<>"']/g,
     (char) =>
@@ -90,7 +90,7 @@ function escapeHtml(value: string): string {
   );
 }
 
-function emailShell(title: string, body: string): string {
+export function emailShell(title: string, body: string): string {
   return `<!doctype html><html><body style="margin:0;background:#f6f4ee;color:#171717;font-family:Arial,sans-serif"><div style="max-width:640px;margin:0 auto;padding:32px 20px"><div style="background:#fff;border:1px solid #ddd8cc;border-radius:18px;padding:28px"><div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#6b675e;margin-bottom:12px">Aiwa Creators</div><h1 style="font-size:24px;line-height:1.25;margin:0 0 18px">${escapeHtml(title)}</h1>${body}<p style="font-size:12px;color:#77736b;margin:28px 0 0">This is an automated message from Aiwa Creators.</p></div></div></body></html>`;
 }
 
@@ -334,7 +334,10 @@ export function billingStatusEmail(input: {
   userId: string;
   detail?: string;
 }): MailDraft {
-  const amountOmr = (Number(input.amountBaisa) / 1000).toFixed(3);
+  const amountOmr =
+    input.amountBaisa / 1000n +
+    "." +
+    (input.amountBaisa % 1000n).toString().padStart(3, "0");
   const action =
     input.status === "CONFIRMED"
       ? "confirmed"
@@ -430,3 +433,4 @@ export function generationCompletedEmail(input: {
     idempotencyKey: `generation-completed:${input.generationJobId}`,
   };
 }
+export * from "./billing";

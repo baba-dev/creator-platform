@@ -2,7 +2,7 @@ import { hasPlatformPermission } from "@aiwa/authz";
 import { db } from "@aiwa/db";
 import {
   financeRows,
-  canSubmit,
+  returnAvailability,
   financeSummary,
   gatewayDiagnostics,
 } from "@aiwa/payments";
@@ -57,10 +57,8 @@ async function Gateway() {
     db.paymobInbox.count(),
   ]);
   const enabled = (method: string, kind: string) =>
-    config.mode &&
-    config.inquiry === "Enabled" &&
-    canSubmit(config.mode, method, kind)
-      ? "Enabled"
+    config.mode && config.inquiry === "Enabled"
+      ? returnAvailability(config.mode, method, kind)
       : "Disabled";
   const stale = oldest && olderThanFiveMinutes(oldest.createdAt);
   const warning =

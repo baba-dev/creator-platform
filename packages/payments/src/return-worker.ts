@@ -257,7 +257,13 @@ export async function processCharge(id: string) {
     if (row.state === "APPROVED") {
       if (
         !eligible(charge, row.kind, row.amountBaisa, row.baselineBaisa) ||
-        !canSubmit(charge.mode, charge.method, row.kind) ||
+        !canSubmit(
+          charge.mode,
+          charge.method,
+          row.kind,
+          process.env,
+          payment.organizationId,
+        ) ||
         !row.approverId ||
         row.approverId === row.requesterId ||
         !(await authorizedFinance(tx, row.approverId)) ||

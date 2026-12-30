@@ -674,14 +674,16 @@ export async function grantAdminCredits(
 }
 
 export * from "./paymob";
+export * from "./activation";
 export * from "./online-payments";
 export * from "./customer-billing";
 export * from "./inquiry";
 export * from "./finance";
 export * from "./payment-cases";
 export { runPaymentCases } from "./return-worker";
-export { canSubmit } from "./return-gateway";
+export { canSubmit, returnAvailability } from "./return-gateway";
 export * from "./case-report";
 
 export * from "./billing-records";
 export * from "./billing-desk";
+export * from "./settlement";

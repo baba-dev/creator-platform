@@ -52,8 +52,20 @@ export async function chargeDesk(paymentId: string) {
         c?.voided ? payment.amountBaisa : (c?.refundedBaisa ?? 0n),
       ),
       review: payment.status === "REVIEW",
-      refundEnabled: canSubmit(payment.mode, c?.method ?? null, "REFUND"),
-      voidEnabled: canSubmit(payment.mode, c?.method ?? null, "VOID"),
+      refundEnabled: canSubmit(
+        payment.mode,
+        c?.method ?? null,
+        "REFUND",
+        process.env,
+        payment.organizationId,
+      ),
+      voidEnabled: canSubmit(
+        payment.mode,
+        c?.method ?? null,
+        "VOID",
+        process.env,
+        payment.organizationId,
+      ),
       cases: cases.map((row) => ({
         id: row.id,
         version: row.version,

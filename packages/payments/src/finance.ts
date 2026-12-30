@@ -9,6 +9,7 @@ export type FinanceFilter = {
   until?: Date;
   exceptions?: boolean;
   id?: string;
+  transactions?: string[];
   kind?: string;
 };
 export type FinanceRow = {
@@ -57,6 +58,12 @@ function report(f: FinanceFilter) {
   if (f.status) conditions.push(Prisma.sql`r.state=${f.status}`);
   if (f.from) conditions.push(Prisma.sql`r.opened>=${f.from}`);
   if (f.until) conditions.push(Prisma.sql`r.opened<${f.until}`);
+  if (f.transactions)
+    conditions.push(
+      f.transactions.length
+        ? Prisma.sql`r.txn IN (${Prisma.join(f.transactions)})`
+        : Prisma.sql`1=0`,
+    );
   if (f.id) conditions.push(Prisma.sql`r.id=${f.id}`);
   if (f.kind) conditions.push(Prisma.sql`r.kind=${f.kind}`);
   // MariaDB 10.6 uses the connection collation for SHA2 and enum casts.
@@ -133,8 +140,9 @@ export async function financeRows(
   filter: FinanceFilter,
   take: number,
   skip = 0,
+  client: Prisma.TransactionClient = db,
 ) {
-  return db.$queryRaw<FinanceRow[]>`${report(filter)}
+  return client.$queryRaw<FinanceRow[]>`${report(filter)}
 SELECT kind,id,orgId,workspace,channel,method,opened,confirmed,state,CAST(amount AS CHAR) amount,currency,CAST(credits AS CHAR) credits,ledger,orderId,txn,reference,cheque,issues,lastCheck,realPayment
 FROM filtered ORDER BY opened DESC,kind,id DESC LIMIT ${take} OFFSET ${skip}`;
 }

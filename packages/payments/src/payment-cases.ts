@@ -459,7 +459,13 @@ async function change(
         return complete(tx, c, row, { ...origin, action: "CONFIRMED" });
       requireCase(
         returnConfig()?.mode === c.mode &&
-          canSubmit(c.mode, c.method, row.kind),
+          canSubmit(
+            c.mode,
+            c.method,
+            row.kind,
+            process.env,
+            c.payment.organizationId,
+          ),
         "This gateway action is disabled.",
       );
       return patch({

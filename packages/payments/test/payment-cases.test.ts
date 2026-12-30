@@ -1,3 +1,4 @@
+import { compareSettlement } from "../src/settlement";
 import { ownerRecords } from "../src/billing-records";
 import { randomInt, randomUUID } from "node:crypto";
 import { dispatchBillingMail } from "@aiwa/mail";
@@ -61,10 +62,11 @@ async function fixture(
   run: (args: Awaited<ReturnType<typeof setup>>) => Promise<void>,
   mode: "live" | "test" = "live",
   delayed = false,
+  omanNet = false,
 ) {
   const mark = randomUUID();
   try {
-    await run(await setup(mark, mode, delayed));
+    await run(await setup(mark, mode, delayed, omanNet));
   } finally {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
@@ -108,14 +110,23 @@ async function fixture(
     });
   }
 }
-async function setup(mark: string, mode: "live" | "test", delayed = false) {
+async function setup(
+  mark: string,
+  mode: "live" | "test",
+  delayed = false,
+  omanNet = false,
+) {
   for (const [name, value] of Object.entries({
     PAYMOB_ENABLED: "true",
     PAYMOB_MODE: mode,
     APP_ENV: mode === "live" ? "production" : "staging",
     PAYMOB_LIVE_ENABLED: "true",
+    PAYMOB_LIVE_AUDIENCE: "all",
+    PAYMOB_LIVE_PILOT_ORGANIZATIONS: "",
+    PAYMOB_LIVE_CAPABILITIES: "card,card-refund,card-void",
     PAYMOB_OMR_BAISA_CONFIRMED: "true",
     PAYMOB_CARD_INTEGRATION_ID: "11",
+    PAYMOB_OMANNET_INTEGRATION_ID: omanNet ? "22" : "",
     PAYMOB_PUBLIC_KEY: "pk_" + mode + "_fixture",
     PAYMOB_SECRET_KEY: "sk_" + mode + "_fixture",
     PAYMOB_HMAC_SECRET: "fixture",
@@ -153,7 +164,8 @@ async function setup(mark: string, mode: "live" | "test", delayed = false) {
       organizationId: org.id,
       createdById: a.id,
       idempotencyKey: mark,
-      integrationIds: ["11"],
+      integrationIds: [omanNet ? "22" : "11"],
+      omanNetId: omanNet ? "22" : null,
       amountBaisa: 10000n,
       providerOrderId: String(n),
       status: "PENDING",
@@ -165,7 +177,7 @@ async function setup(mark: string, mode: "live" | "test", delayed = false) {
     signature: mark,
     orderId: String(n),
     transactionId,
-    integrationId: "11",
+    integrationId: omanNet ? "22" : "11",
     outcome: "PAID" as const,
   };
   const config = readPaymobConfig()!;
@@ -182,7 +194,7 @@ async function setup(mark: string, mode: "live" | "test", delayed = false) {
     amount_cents: 10000,
     owner: 1234,
     currency: "OMR",
-    integration_id: 11,
+    integration_id: omanNet ? 22 : 11,
     is_live: mode === "live",
     is_settled: true,
     success: true,
@@ -878,5 +890,127 @@ integration(
       true,
     );
   },
+  30000,
+);
+
+integration(
+  "compares settled sale, posted return, provider transfer and bank credit without writing",
+  () =>
+    fixture(async (f) => {
+      const line = {
+        transactionId: f.original.transactionId,
+        orderId: f.original.orderId,
+        method: "Card" as const,
+        grossBaisa: 10000n,
+        refundedBaisa: 2500n,
+        feeBaisa: 125n,
+      };
+      const batch = {
+        merchantId: "1234",
+        transferBaisa: 7375n,
+        bankBaisa: 7375n,
+        lines: [line],
+      };
+      const compare = (data = batch, now = new Date()) =>
+        db.$transaction((tx) => compareSettlement(tx, data, "1234", now));
+      expect((await compare()).matched).toBe(false);
+      f.sale.refunded_amount_cents = 2500;
+      f.sale.is_refunded = true;
+      await f.check();
+      expect((await compare()).matched).toBe(false);
+      await f.action(await f.open("2500", "EXTERNAL"), "APPROVE");
+      expect(await compare()).toMatchObject({
+        matched: true,
+        lines: 1,
+        issues: [],
+      });
+      expect((await compare({ ...batch, bankBaisa: 7374n })).bankMatches).toBe(
+        false,
+      );
+      expect(
+        (await compare({ ...batch, lines: [{ ...line, feeBaisa: 124n }] }))
+          .transferMatches,
+      ).toBe(false);
+      expect(
+        (await compare({ ...batch, lines: [{ ...line, orderId: "9" }] }))
+          .matched,
+      ).toBe(false);
+      expect(
+        (await compare(batch, new Date(Date.now() + 960000))).matched,
+      ).toBe(false);
+      await expect(compare({ ...batch, merchantId: "9999" })).rejects.toThrow();
+      await expect(
+        compare({ ...batch, lines: [line, line] }),
+      ).rejects.toThrow();
+      expect(await f.balance()).toBe(7500n);
+      expect(f.state.writes).toBe(0);
+    }),
+  30000,
+);
+integration(
+  "blocks an approved refund when pilot access is withdrawn before submission",
+  () =>
+    fixture(async (f) => {
+      vi.stubEnv("PAYMOB_LIVE_AUDIENCE", "pilot");
+      vi.stubEnv("PAYMOB_LIVE_PILOT_ORGANIZATIONS", f.org.id);
+      const approved = await f.action(await f.open("2500"), "APPROVE");
+      expect(await f.balance()).toBe(7500n);
+      vi.stubEnv("PAYMOB_LIVE_AUDIENCE", "off");
+      await processCharge(f.id);
+      expect((await f.get(approved.id)).state).toBe("BLOCKED");
+      expect(f.state.writes).toBe(0);
+      expect(await f.balance()).toBe(10000n);
+    }),
+  30000,
+);
+integration(
+  "isolates a synthetic OmanNet return from card approval and verifies the payout after confirmation",
+  () =>
+    fixture(
+      async (f) => {
+        expect(
+          (await db.onlinePayment.findUniqueOrThrow({ where: { id: f.p.id } }))
+            .method,
+        ).toBe("OmanNet");
+        const row = await f.open("2500");
+        vi.stubEnv("PAYMOB_OMANNET_REFUNDS_ENABLED", "true");
+        await expect(f.action(row, "APPROVE")).rejects.toThrow();
+        expect(f.state.writes).toBe(0);
+        vi.stubEnv("PAYMOB_LIVE_CAPABILITIES", "omannet-refund");
+        await f.action(row, "APPROVE");
+        await processCharge(f.id);
+        expect(f.state.writes).toBe(1);
+        f.sale.refunded_amount_cents = 2500;
+        f.sale.is_refunded = true;
+        await processCharge(f.id);
+        expect((await f.get(row.id)).state).toBe("CONFIRMED");
+        expect(await f.balance()).toBe(7500n);
+        const result = await db.$transaction((tx) =>
+          compareSettlement(
+            tx,
+            {
+              merchantId: "1234",
+              transferBaisa: 7400n,
+              bankBaisa: 7400n,
+              lines: [
+                {
+                  transactionId: f.original.transactionId,
+                  orderId: f.original.orderId,
+                  method: "OmanNet",
+                  grossBaisa: 10000n,
+                  refundedBaisa: 2500n,
+                  feeBaisa: 100n,
+                },
+              ],
+            },
+            "1234",
+          ),
+        );
+        expect(result.matched).toBe(true);
+      },
+      "live",
+      false,
+      true,
+    ),
   30000,
 );

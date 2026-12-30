@@ -70,6 +70,9 @@ it.runIf(
       });
     });
     vi.stubGlobal("fetch", request);
+    vi.stubEnv("PAYMOB_LIVE_AUDIENCE", "pilot");
+    vi.stubEnv("PAYMOB_LIVE_PILOT_ORGANIZATIONS", org.id);
+    vi.stubEnv("PAYMOB_LIVE_CAPABILITIES", "card");
     try {
       expect(
         (await startOnlinePayment(config, { ...input, userId: "unrelated" }))
@@ -79,6 +82,18 @@ it.runIf(
         (await startOnlinePayment({ ...config, checkoutPaused: true }, input))
           .kind,
       ).toBe("paused");
+      expect(
+        (await startOnlinePayment(config, { ...input, packageId: "10" })).kind,
+      ).toBe("paused");
+      expect(
+        (
+          await startOnlinePayment(config, {
+            ...input,
+            organizationId: "outsider",
+          })
+        ).kind,
+      ).toBe("paused");
+      expect(request).not.toHaveBeenCalled();
       const results = await Promise.all(
         [input, { ...input, idempotencyKey: randomUUID() }].map((x) =>
           startOnlinePayment(config, x),
@@ -89,6 +104,7 @@ it.runIf(
         "existing",
       ]);
       expect(request).toHaveBeenCalledTimes(1);
+      vi.stubEnv("PAYMOB_LIVE_AUDIENCE", "off");
       const outcomes = await Promise.all(
         Array.from({ length: 5 }, () => receivePaymobEvent(config, event)),
       );
@@ -100,6 +116,7 @@ it.runIf(
       expect(wallet.balanceCache).toBe(5000n);
       expect(wallet.entries).toHaveLength(1);
       expect(wallet.entries[0]?.referenceType).toBe("ONLINE_PAYMENT");
+      vi.stubEnv("PAYMOB_LIVE_AUDIENCE", "pilot");
       const early = {
         ...event,
         signature: marker + "early",

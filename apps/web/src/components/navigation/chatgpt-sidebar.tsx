@@ -236,21 +236,29 @@ export function ChatGPTAppSidebar({
   async function handleDeleteThread(thread: ThreadItem, e: React.MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    setActiveMenuThreadId(null);
+    if (
+      !window.confirm(
+        `Delete “${thread.title}”? The conversation is removed for good. Media you made stays in your library.`,
+      )
+    )
+      return;
     try {
       const endpoint =
         thread.threadType === "CREATIVE"
           ? `/api/conversations/${encodeURIComponent(thread.id)}`
           : `/api/chat/threads/${encodeURIComponent(thread.id)}`;
-      await fetch(endpoint, {
+      const response = await fetch(endpoint, {
         method: "DELETE",
       });
+      if (!response.ok) throw new Error("Delete failed");
       setDeletedThreadIds((prev) => [...prev, thread.id]);
       setPinnedThreadIds((prev) => prev.filter((id) => id !== thread.id));
       if (isThreadActive(pathname, currentThreadId, thread, base)) {
         router.push(base as Route);
       }
     } catch {
-      // Ignore
+      window.alert("This conversation could not be deleted. Try again.");
     }
     setActiveMenuThreadId(null);
   }
@@ -315,7 +323,8 @@ export function ChatGPTAppSidebar({
           <button
             type="button"
             onClick={onToggleCollapse}
-            title="Expand Sidebar"
+            title="Expand sidebar"
+            aria-label="Expand sidebar"
             className="grid size-9 place-items-center rounded-xl border border-border/70 bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground transition"
           >
             <Icon name="sidebar" className="size-4" />
@@ -341,7 +350,8 @@ export function ChatGPTAppSidebar({
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              title="Search & Command Palette (Cmd+K)"
+              title="Search (Ctrl or ⌘ + K)"
+              aria-label="Search"
               className="grid size-9 place-items-center rounded-xl border border-border/80 bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground transition"
             >
               <Icon name="search" className="size-4" />
@@ -416,7 +426,7 @@ export function ChatGPTAppSidebar({
     <>
       <div
         className="flex h-full w-full flex-col bg-sidebar/95 text-foreground select-none"
-        aria-label="ChatGPT Creative Sidebar"
+        aria-label="Workspace sidebar"
       >
         {/* Top Header: Brand, Organization & Collapse Toggle */}
         <div className="flex h-14 items-center justify-between px-3.5 border-b border-border/60">
@@ -431,7 +441,8 @@ export function ChatGPTAppSidebar({
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              title="Command Palette (Cmd+K)"
+              title="Search (Ctrl or ⌘ + K)"
+              aria-label="Search"
               className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground transition"
             >
               <Icon name="search" className="size-4" />
@@ -441,7 +452,8 @@ export function ChatGPTAppSidebar({
               <button
                 type="button"
                 onClick={onToggleCollapse}
-                title="Collapse Sidebar"
+                title="Collapse sidebar"
+                aria-label="Collapse sidebar"
                 className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-card hover:text-foreground transition"
               >
                 <Icon name="sidebar" className="size-4" />
@@ -482,19 +494,6 @@ export function ChatGPTAppSidebar({
           </Link>
 
           <Link
-            href={getWorkspaceItemHref(base, connectionsItem) as Route}
-            onClick={onItemClick}
-            className={`flex h-9 items-center gap-3 rounded-xl px-3 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-ring ${
-              pathname.startsWith(getWorkspaceItemHref(base, connectionsItem))
-                ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:bg-card hover:text-foreground"
-            }`}
-          >
-            <Icon name={connectionsItem.icon} className="size-4" />
-            <span>{connectionsItem.title}</span>
-          </Link>
-
-          <Link
             href={getWorkspaceItemHref(base, historyItem) as Route}
             onClick={onItemClick}
             className={`flex h-9 items-center gap-3 rounded-xl px-3 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-ring ${
@@ -505,6 +504,19 @@ export function ChatGPTAppSidebar({
           >
             <Icon name={historyItem.icon} className="size-4" />
             <span>{historyItem.title}</span>
+          </Link>
+
+          <Link
+            href={getWorkspaceItemHref(base, connectionsItem) as Route}
+            onClick={onItemClick}
+            className={`flex h-9 items-center gap-3 rounded-xl px-3 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-ring ${
+              pathname.startsWith(getWorkspaceItemHref(base, connectionsItem))
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-card hover:text-foreground"
+            }`}
+          >
+            <Icon name={connectionsItem.icon} className="size-4" />
+            <span>{connectionsItem.title}</span>
           </Link>
         </div>
 
@@ -572,32 +584,27 @@ export function ChatGPTAppSidebar({
           ) : null}
 
           {/* Section: Pinned Dropdown */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setPinnedOpen(!pinnedOpen)}
-              className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground transition hover:text-foreground"
-            >
-              <div className="flex items-center gap-1.5">
-                <Icon name="pin" className="size-3.5 text-primary" />
-                <span>Pinned</span>
-              </div>
-              <Icon
-                name="chevron"
-                className={`size-3 transition-transform duration-200 ${
-                  pinnedOpen ? "rotate-90" : ""
-                }`}
-              />
-            </button>
+          {pinnedThreads.length > 0 || initialFavoriteAssets.length > 0 ? (
+            <div>
+              <button
+                type="button"
+                onClick={() => setPinnedOpen(!pinnedOpen)}
+                className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-muted-foreground transition hover:text-foreground"
+              >
+                <div className="flex items-center gap-1.5">
+                  <Icon name="pin" className="size-3.5 text-primary" />
+                  <span>Pinned</span>
+                </div>
+                <Icon
+                  name="chevron"
+                  className={`size-3 transition-transform duration-200 ${
+                    pinnedOpen ? "rotate-90" : ""
+                  }`}
+                />
+              </button>
 
-            {pinnedOpen && (
-              <div className="mt-1 space-y-0.5 pl-1.5">
-                {pinnedThreads.length === 0 &&
-                initialFavoriteAssets.length === 0 ? (
-                  <div className="px-2 py-2 text-[11px] text-muted-foreground/70">
-                    No pinned chats or creations yet.
-                  </div>
-                ) : (
+              {pinnedOpen && (
+                <div className="mt-1 space-y-0.5 pl-1.5">
                   <>
                     {/* Pinned Conversation Threads */}
                     {pinnedThreads.map((thread) => {
@@ -662,10 +669,10 @@ export function ChatGPTAppSidebar({
                       </Link>
                     ))}
                   </>
-                )}
-              </div>
-            )}
-          </div>
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {/* Section: Projects Dropdown */}
           <div>
@@ -722,8 +729,7 @@ export function ChatGPTAppSidebar({
                   onClick={onItemClick}
                   className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold text-primary hover:underline"
                 >
-                  <Icon name="plus" className="size-3" />
-                  <span>Manage all projects</span>
+                  <span>All projects</span>
                 </Link>
               </div>
             )}
@@ -731,8 +737,8 @@ export function ChatGPTAppSidebar({
 
           {/* Section: Recents List (Conversations) */}
           <div>
-            <div className="px-2 py-1.5 text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Recents
+            <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
+              Conversations
             </div>
 
             <div className="mt-1 space-y-0.5">
@@ -779,12 +785,14 @@ export function ChatGPTAppSidebar({
                           }`}
                         >
                           <div className="flex items-center gap-2 truncate flex-1 pr-2">
-                            {thread.threadType === "CREATIVE" ? (
-                              <Icon
-                                name="sparkles"
-                                className="size-3 shrink-0 text-primary/70"
-                              />
-                            ) : null}
+                            <Icon
+                              name={
+                                thread.threadType === "CREATIVE"
+                                  ? "sparkles"
+                                  : "chat"
+                              }
+                              className="size-3 shrink-0 text-primary/70"
+                            />
                             <span className="truncate">{thread.title}</span>
                           </div>
 
@@ -798,8 +806,9 @@ export function ChatGPTAppSidebar({
                                 isMenuOpen ? null : thread.id,
                               );
                             }}
-                            title="Options"
-                            className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-foreground transition rounded-md"
+                            aria-label={`Options for ${thread.title}`}
+                            aria-expanded={isMenuOpen}
+                            className="p-1.5 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition rounded-md"
                           >
                             <Icon name="ellipsis" className="size-3.5" />
                           </button>
@@ -850,7 +859,7 @@ export function ChatGPTAppSidebar({
         </div>
 
         <BillingLink
-          className="mx-3 mb-1 border border-border bg-card"
+          className="mx-2.5 my-2 border border-border bg-card"
           onClick={onItemClick}
         />
         <div className="p-2.5 border-t border-border/80 bg-sidebar/95">
@@ -878,7 +887,8 @@ export function ChatGPTAppSidebar({
                 await authClient.signOut();
                 router.push("/sign-in");
               }}
-              title="Sign Out"
+              title="Sign out"
+              aria-label="Sign out"
               className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition"
             >
               <Icon name="logout" className="size-4" />

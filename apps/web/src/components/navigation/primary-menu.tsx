@@ -57,20 +57,8 @@ export function PrimaryMenu({ slug }: { slug: string }) {
       ref={containerRef}
       className="relative flex items-center gap-1.5"
       role="navigation"
-      aria-label="Primary Creation Menu"
+      aria-label="Studios"
     >
-      <Link
-        href={`${base}#create` as Route}
-        className="group relative inline-flex h-9 items-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3.5 text-xs font-bold text-primary shadow-xs transition hover:border-primary/60 hover:bg-primary/15 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <span className="grid size-4 place-items-center rounded-full bg-primary/20 text-primary transition group-hover:scale-110">
-          <Icon name="plus" className="size-3" />
-        </span>
-        <span className="tracking-wide">Quick Create</span>
-      </Link>
-
-      <div className="mx-1 h-4 w-px bg-border/60" aria-hidden="true" />
-
       {WORKSPACE_TOOL_CATEGORIES.map((category) => {
         const isOpen = openCategory === category.key;
         const isCurrentCategory = isWorkspaceCategoryActive(

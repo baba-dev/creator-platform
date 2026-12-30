@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireOrganizationPermission } from "@/lib/request-auth";
 import { CreatorsContact } from "@/components/learn/creators-contact";
-import { CreativeSurface, Eyebrow } from "@/components/ui/creative";
+import { CreativeSurface } from "@/components/ui/creative";
 import { Icon } from "@/components/ui/icon";
 import { Checkout } from "@/components/billing/checkout";
 import { PaymentStatus } from "@/components/billing/payment-status";
@@ -113,8 +113,7 @@ export default async function BillingPage({
     <main className="relative mx-auto max-w-6xl space-y-7 px-4 py-6 sm:px-7 lg:py-9">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <Eyebrow className="truncate">{org.name}</Eyebrow>
-          <h1 className="mt-2 font-display text-4xl font-semibold tracking-[-0.045em] sm:text-5xl">
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
             Wallet &amp; billing
           </h1>
         </div>

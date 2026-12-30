@@ -3,6 +3,8 @@ import { db, type Prisma } from "@aiwa/db";
 import { readCreativeLocaleIntent } from "@aiwa/generation/locale";
 import { z } from "zod";
 
+import { creationPrompt } from "./recent-creations";
+
 type SeedAudioTimedItem = {
   startMs: number;
   endMs: number;
@@ -254,7 +256,14 @@ export async function listGenerationHistory(
       errorMessage: true,
       assets: {
         where: { status: "READY" },
-        select: { id: true, mimeType: true },
+        select: {
+          id: true,
+          mimeType: true,
+          variants: {
+            where: { kind: { in: ["THUMBNAIL", "POSTER", "WAVEFORM"] } },
+            select: { kind: true },
+          },
+        },
         take: 1,
       },
     },
@@ -271,6 +280,7 @@ export async function listGenerationHistory(
           : {};
       return {
         ...job,
+        title: creationPrompt(job.requestPayload),
         task: payload.task === "transcription" ? "transcription" : null,
         localeIntent: readCreativeLocaleIntent(payload.localeIntent),
         requestPayload: undefined,
@@ -325,6 +335,10 @@ export async function getCustomerJob(
           width: true,
           height: true,
           durationMs: true,
+          variants: {
+            where: { kind: { in: ["THUMBNAIL", "POSTER", "PREVIEW"] } },
+            select: { kind: true },
+          },
         },
         orderBy: { createdAt: "asc" },
       },

@@ -6,10 +6,15 @@ export default async function ImagePage({
   searchParams,
 }: {
   params: Promise<{ organizationSlug: string }>;
-  searchParams: Promise<{ assetId?: string; tab?: string; learn?: string }>;
+  searchParams: Promise<{
+    assetId?: string;
+    tab?: string;
+    learn?: string;
+    projectId?: string;
+  }>;
 }) {
   const { organizationSlug } = await params;
-  const { assetId, tab, learn } = await searchParams;
+  const { assetId, tab, learn, projectId } = await searchParams;
   const editorTab =
     tab === "ai" || tab === "layers" || tab === "pixel" ? tab : null;
 
@@ -27,6 +32,7 @@ export default async function ImagePage({
       slug={organizationSlug}
       kind="image"
       learnPostId={learn}
+      initialProjectId={projectId}
     />
   );
 }

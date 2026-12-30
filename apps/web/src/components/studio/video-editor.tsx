@@ -10,7 +10,6 @@ import {
   type VideoEditDocument,
 } from "@aiwa/assets/video-edit";
 import { Button } from "@/components/ui/button";
-import { Eyebrow } from "@/components/ui/creative";
 import {
   MediaCropper,
   type QuarterTurn,
@@ -565,14 +564,13 @@ export function VideoEditor({
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Eyebrow>Video editing desk</Eyebrow>
-          <h2 className="font-display mt-2 text-2xl font-semibold">
-            Shape the final cut.
-          </h2>
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl">
+            Edit a video
+          </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Arrange clips, add narration or music, and save a new video.
-            Originals stay intact. AI Edit and Extend hand the selected source
-            to the Seedance workflow above for a separately quoted generation.
+            Arrange clips, add narration or music, and save a new video. Your
+            originals stay as they are. AI Edit and Extend are quoted
+            separately.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

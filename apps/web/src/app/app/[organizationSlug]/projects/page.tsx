@@ -1,6 +1,5 @@
 import { hasOrganizationPermission } from "@aiwa/authz";
 import { db } from "@aiwa/db";
-import Link from "next/link";
 
 import {
   ProjectManager,
@@ -28,6 +27,24 @@ export default async function ProjectsPage({
       archivedAt: true,
       createdAt: true,
       updatedAt: true,
+      assets: {
+        where: {
+          status: "READY",
+          deletedAt: null,
+          mediaKind: { in: ["IMAGE", "VIDEO"] },
+          variants: { some: { kind: { in: ["THUMBNAIL", "POSTER"] } } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 3,
+        select: {
+          id: true,
+          mediaKind: true,
+          variants: {
+            where: { kind: { in: ["THUMBNAIL", "POSTER"] } },
+            select: { kind: true },
+          },
+        },
+      },
       _count: { select: { generationJobs: true, assets: true } },
     },
   });
@@ -40,18 +57,13 @@ export default async function ProjectsPage({
     updatedAt: project.updatedAt.toISOString(),
     generationCount: project._count.generationJobs,
     assetCount: project._count.assets,
+    covers: project.assets,
   }));
 
   return (
     <main className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-[1500px] px-4 py-8 sm:px-7 lg:px-10">
-        <Link
-          href={`/app/${organizationSlug}`}
-          className="inline-flex min-h-10 items-center text-sm font-semibold text-primary"
-        >
-          ← Workspace
-        </Link>
-        <div className="mt-4">
+      <div className="mx-auto max-w-[1500px] px-4 py-7 sm:px-7 lg:px-9 lg:py-10">
+        <div>
           <ProjectManager
             organizationId={membership.organizationId}
             organizationSlug={organizationSlug}

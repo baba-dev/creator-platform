@@ -5,7 +5,10 @@ import Link from "next/link";
 export default async function DevicePage() {
   await requireRequestSession("/settings/device");
   return (
-    <main className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-8 lg:py-12">
+    <main
+      data-surface="app"
+      className="min-h-screen bg-background px-4 py-8 text-foreground sm:px-8 lg:py-12"
+    >
       <div className="mx-auto max-w-3xl">
         <Link
           href="/app"

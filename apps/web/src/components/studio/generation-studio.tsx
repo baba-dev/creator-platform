@@ -27,7 +27,7 @@ import {
   GenerationCostPreview,
   type CostPreviewQuote,
 } from "@/components/studio/generation-cost-preview";
-import { Eyebrow } from "@/components/ui/creative";
+import { Icon } from "@/components/ui/icon";
 import { Tape } from "@/components/ui/sketch";
 import type { StudioModelOption } from "@/components/studio/studio-model-select";
 import { usePromptEnhancementModel } from "@/lib/use-prompt-enhancement-model";
@@ -169,6 +169,7 @@ export function GenerationStudio({
   promptEnhancementDefaultModelId = null,
   initialVoiceKey = "russell",
   initialSpeechRate = 1.0,
+  initialProjectId = "",
 }: {
   canGenerate: boolean;
   organizationId: string;
@@ -180,13 +181,14 @@ export function GenerationStudio({
   promptEnhancementDefaultModelId?: string | null;
   initialVoiceKey?: string;
   initialSpeechRate?: number;
+  initialProjectId?: string;
 }) {
   const router = useRouter();
   const [localeIntent, setLocaleIntent] = useCreativeLocale(organizationId);
   const [data, setData] = useState<Studio | null>(null);
   const [activeMode, setActiveMode] = useState<MediaKind>(initialMode);
   const [modelId, setModelId] = useState("");
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(initialProjectId);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [voiceText, setVoiceText] = useState(initialPrompt);
   const [voiceKey, setVoiceKey] = useState(initialVoiceKey);
@@ -587,9 +589,6 @@ export function GenerationStudio({
   );
 
   const billableCharacters = countBillableCharacters(voiceText.trim());
-  const unitQuantity = Number(model?.unitQuantity ?? 1000);
-  const estimatedUnits =
-    billableCharacters > 0 ? Math.ceil(billableCharacters / unitQuantity) : 0;
   const activeModelId = model?.id;
   const activePriceVersionId = model?.priceVersionId;
   const quoteRequestKey = JSON.stringify({
@@ -1748,51 +1747,169 @@ export function GenerationStudio({
     }
   }
 
+  const modelSettings = (
+    <div className={variant === "quick" ? "hidden" : "space-y-4"}>
+      <div className="flex items-center justify-between gap-3">
+        <label
+          className="block text-sm font-semibold text-foreground"
+          htmlFor="media-model"
+        >
+          Model
+        </label>
+      </div>
+      <select
+        id="media-model"
+        value={model?.id ?? ""}
+        onChange={(e) => {
+          const nextId = e.target.value;
+          setModelId(nextId);
+          const nextModel = modelsForMode.find((m) => m.id === nextId);
+          if (nextModel?.capabilities) {
+            if (nextModel.capabilities.talkingAvatar === true) {
+              setVideoWorkflow("TALKING_AVATAR");
+              setRatio("adaptive");
+              setGenerateAudio(false);
+              setVideoOutputFormat("mp4");
+              setReturnLastFrame(false);
+            } else if (videoWorkflow === "TALKING_AVATAR") {
+              setVideoWorkflow("GENERATE");
+              setAvatarImageId("");
+              setDrivingAudioId("");
+            }
+            const nextResolution = selectSupportedCapability(
+              nextModel.capabilities,
+              "resolution",
+              resolution,
+              ["2K"],
+            );
+            if (nextResolution && nextResolution !== resolution) {
+              setResolution(nextResolution);
+            }
+            const nextRatio = selectSupportedCapability(
+              nextModel.capabilities,
+              "aspectRatio",
+              ratio,
+              ["1:1"],
+            );
+            if (nextRatio && nextRatio !== ratio) {
+              setRatio(nextRatio);
+            }
+          }
+        }}
+        disabled={busy || isEnhancing}
+        className="min-h-11 w-full rounded-xl border border-input bg-card px-3 text-foreground"
+      >
+        {!modelsForMode.length ? (
+          <option>
+            No enabled {activeMode.toLowerCase()} models with active pricing
+          </option>
+        ) : null}
+        {modelsForMode.map((m) => {
+          return (
+            <option key={m.id} value={m.id}>
+              {m.name} ·{" "}
+              {m.pricingDimension === "TOKEN"
+                ? "Usage-based pricing"
+                : m.pricingDimension === "CHARACTER"
+                  ? `${m.credits} credits / ${m.unitQuantity ?? 1000} chars`
+                  : m.pricingDimension === "SECOND"
+                    ? `${m.credits} credits / ${m.unitQuantity ?? 5}s`
+                    : `${m.credits} credits`}
+            </option>
+          );
+        })}
+      </select>
+      {model?.description ? (
+        <p className="text-xs text-muted-foreground">{model.description}</p>
+      ) : null}
+
+      {model?.capabilities ? (
+        <div
+          className="flex flex-wrap items-center gap-1.5 pt-1"
+          aria-label="Supported model parameters"
+        >
+          {availableResolutions.length > 0 && (
+            <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground">
+              {availableResolutions.join(", ")}
+            </span>
+          )}
+          {availableRatios.length > 0 && (
+            <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              {availableRatios.length} aspect ratios
+            </span>
+          )}
+          {referenceCapabilityLabel(model.capabilities) ? (
+            <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              {referenceCapabilityLabel(model.capabilities)}
+            </span>
+          ) : null}
+          {Number(model.capabilities.maxGeneratedImages ?? 1) > 1 && (
+            <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+              Up to {Number(model.capabilities.maxGeneratedImages)} outputs
+            </span>
+          )}
+        </div>
+      ) : null}
+
+      {model?.providerModelId.includes("seedream-5-0-pro") ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
+          <span className="font-semibold text-primary">
+            Coordinate-guided precision editing
+          </span>
+          <a
+            href={
+              `/app/${encodeURIComponent(organizationSlug)}/image/precision` as Route
+            }
+            className="font-semibold text-primary underline-offset-2 hover:underline"
+          >
+            Open Precision Image Desk →
+          </a>
+        </div>
+      ) : null}
+
+      <div className="grid gap-2">
+        <div className="flex items-center justify-between gap-3">
+          <label
+            className="text-sm font-semibold text-foreground"
+            htmlFor="generation-project"
+          >
+            Project
+          </label>
+          <a
+            href={`/app/${organizationSlug}/projects`}
+            className="text-xs font-semibold text-primary"
+          >
+            Manage projects
+          </a>
+        </div>
+        <select
+          id="generation-project"
+          value={selectedProjectId}
+          onChange={(event) => setProjectId(event.target.value)}
+          disabled={busy || isEnhancing}
+          className="min-h-11 w-full rounded-xl border border-input bg-card px-3 text-foreground"
+        >
+          <option value="">No project</option>
+          {(data?.projects ?? []).map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+
   return (
     <section
       id="create"
       className="paper-sheet relative w-full min-w-0 rounded-[28px] border border-border p-5 sm:p-7"
     >
-      <Tape className="-top-1 right-16 hidden rotate-6 sm:block" />
-      <Eyebrow>
-        {variant === "quick"
-          ? "Quick create"
-          : `${activeMode.toLowerCase()} studio`}
-      </Eyebrow>
-      <h2 className="font-display mt-2 text-2xl font-semibold text-foreground">
-        Start with a rough idea.
-      </h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {variant === "quick"
-          ? "One idea, one click. Your model and settings are ready for you."
-          : "Shape every detail with verified BytePlus models."}
-      </p>
       {variant === "quick" ? (
-        <p className="mt-3 text-xs leading-5 text-muted-foreground">
-          Need reference images, detailed settings, or editing? Open the
-          dedicated{" "}
-          <Link
-            href={`/app/${organizationSlug}/image`}
-            className="font-semibold text-primary hover:underline"
-          >
-            Image
-          </Link>
-          ,{" "}
-          <Link
-            href={`/app/${organizationSlug}/video`}
-            className="font-semibold text-primary hover:underline"
-          >
-            Video
-          </Link>
-          , or{" "}
-          <Link
-            href={`/app/${organizationSlug}/speech`}
-            className="font-semibold text-primary hover:underline"
-          >
-            Speech
-          </Link>{" "}
-          studio.
-        </p>
+        <>
+          <Tape className="-top-1 right-16 hidden rotate-6 sm:block" />
+          <h2 className="sr-only">Quick create</h2>
+        </>
       ) : null}
       {templateContext ? (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-primary/20 bg-primary/[0.06] px-4 py-3">
@@ -1815,14 +1932,14 @@ export function GenerationStudio({
           </Link>
         </div>
       ) : null}
-      <div className="mt-4">
-        <div
-          role="tablist"
-          aria-label="Media format"
-          className="inline-flex rounded-xl border border-border bg-card p-1"
-        >
-          {(variant === "quick" ? mediaModes : [initialMode]).map(
-            (mode, index) => (
+      {variant === "quick" ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Media format"
+            className="inline-flex rounded-xl border border-border bg-card p-1"
+          >
+            {mediaModes.map((mode, index) => (
               <button
                 key={mode}
                 id={`media-tab-${mode.toLowerCase()}`}
@@ -1844,17 +1961,12 @@ export function GenerationStudio({
                     event.key === "Home"
                       ? 0
                       : event.key === "End"
-                        ? (variant === "quick" ? mediaModes : [initialMode])
-                            .length - 1
+                        ? mediaModes.length - 1
                         : (index +
                             (event.key === "ArrowRight" ? 1 : -1) +
-                            (variant === "quick" ? mediaModes : [initialMode])
-                              .length) %
-                          (variant === "quick" ? mediaModes : [initialMode])
-                            .length;
-                  const nextMode = (
-                    variant === "quick" ? mediaModes : [initialMode]
-                  )[nextIndex]!;
+                            mediaModes.length) %
+                          mediaModes.length;
+                  const nextMode = mediaModes[nextIndex]!;
                   handleModeChange(nextMode);
                   document
                     .getElementById(`media-tab-${nextMode.toLowerCase()}`)
@@ -1872,10 +1984,25 @@ export function GenerationStudio({
                     ? "Video"
                     : "Voice"}
               </button>
-            ),
-          )}
+            ))}
+          </div>
+          <Link
+            href={
+              `/app/${organizationSlug}/${
+                activeMode === "IMAGE"
+                  ? "image"
+                  : activeMode === "VIDEO"
+                    ? "video"
+                    : "speech"
+              }` as Route
+            }
+            className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-primary"
+          >
+            More settings
+            <Icon name="arrow" className="size-3.5" />
+          </Link>
         </div>
-      </div>
+      ) : null}
       {templateBrief ? (
         <TemplateInlineBrief
           brief={templateBrief}
@@ -1887,183 +2014,15 @@ export function GenerationStudio({
       ) : null}
       <div
         id="media-creation-panel"
-        role="tabpanel"
-        aria-labelledby={`media-tab-${activeMode.toLowerCase()}`}
-        className="mt-6"
+        role={variant === "quick" ? "tabpanel" : undefined}
+        aria-labelledby={
+          variant === "quick"
+            ? `media-tab-${activeMode.toLowerCase()}`
+            : undefined
+        }
+        className={variant === "quick" ? "mt-5" : undefined}
       >
         <div className="space-y-4">
-          <div className={variant === "quick" ? "hidden" : "space-y-4"}>
-            <div className="flex items-center justify-between gap-3">
-              <label
-                className="block text-sm font-semibold text-foreground"
-                htmlFor="media-model"
-              >
-                Generation model
-              </label>
-              {model ? (
-                <span className="text-xs text-muted-foreground">
-                  {model.name}
-                </span>
-              ) : null}
-            </div>
-            <select
-              id="media-model"
-              value={model?.id ?? ""}
-              onChange={(e) => {
-                const nextId = e.target.value;
-                setModelId(nextId);
-                const nextModel = modelsForMode.find((m) => m.id === nextId);
-                if (nextModel?.capabilities) {
-                  if (nextModel.capabilities.talkingAvatar === true) {
-                    setVideoWorkflow("TALKING_AVATAR");
-                    setRatio("adaptive");
-                    setGenerateAudio(false);
-                    setVideoOutputFormat("mp4");
-                    setReturnLastFrame(false);
-                  } else if (videoWorkflow === "TALKING_AVATAR") {
-                    setVideoWorkflow("GENERATE");
-                    setAvatarImageId("");
-                    setDrivingAudioId("");
-                  }
-                  const nextResolution = selectSupportedCapability(
-                    nextModel.capabilities,
-                    "resolution",
-                    resolution,
-                    ["2K"],
-                  );
-                  if (nextResolution && nextResolution !== resolution) {
-                    setResolution(nextResolution);
-                  }
-                  const nextRatio = selectSupportedCapability(
-                    nextModel.capabilities,
-                    "aspectRatio",
-                    ratio,
-                    ["1:1"],
-                  );
-                  if (nextRatio && nextRatio !== ratio) {
-                    setRatio(nextRatio);
-                  }
-                }
-              }}
-              disabled={busy || isEnhancing}
-              className="min-h-11 w-full rounded-xl border border-input bg-card px-3 text-foreground"
-            >
-              {!modelsForMode.length ? (
-                <option>
-                  No enabled {activeMode.toLowerCase()} models with active
-                  pricing
-                </option>
-              ) : null}
-              {modelsForMode.map((m) => {
-                const resolutions = capabilityValues(
-                  m.capabilities,
-                  "resolution",
-                );
-                const resSnippet = resolutions.length
-                  ? ` · [${resolutions.join(", ")}]`
-                  : "";
-                return (
-                  <option key={m.id} value={m.id}>
-                    {m.name} ·{" "}
-                    {m.pricingDimension === "TOKEN"
-                      ? "Usage-based pricing"
-                      : m.pricingDimension === "CHARACTER"
-                        ? `${m.credits} credits / ${m.unitQuantity ?? 1000} chars`
-                        : m.pricingDimension === "SECOND"
-                          ? `${m.credits} credits / ${m.unitQuantity ?? 5}s`
-                          : `${m.credits} credits`}
-                    {resSnippet}
-                  </option>
-                );
-              })}
-            </select>
-            {model?.description ? (
-              <p className="text-xs text-muted-foreground">
-                {model.description}
-              </p>
-            ) : null}
-
-            {model?.capabilities ? (
-              <div
-                className="flex flex-wrap items-center gap-1.5 pt-1"
-                aria-label="Supported model parameters"
-              >
-                {availableResolutions.length > 0 && (
-                  <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-foreground">
-                    Resolutions: {availableResolutions.join(", ")}
-                  </span>
-                )}
-                {availableRatios.length > 0 && (
-                  <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                    {availableRatios.length} aspect ratios
-                  </span>
-                )}
-                {referenceCapabilityLabel(model.capabilities) ? (
-                  <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                    {referenceCapabilityLabel(model.capabilities)}
-                  </span>
-                ) : null}
-                {Number(model.capabilities.maxGeneratedImages ?? 1) > 1 && (
-                  <span className="inline-flex items-center rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                    Up to {Number(model.capabilities.maxGeneratedImages)}{" "}
-                    outputs
-                  </span>
-                )}
-              </div>
-            ) : null}
-
-            {model?.providerModelId.includes("seedream-5-0-pro") ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
-                <span className="font-semibold text-primary">
-                  Coordinate-guided precision editing
-                </span>
-                <a
-                  href={
-                    `/app/${encodeURIComponent(organizationSlug)}/image/precision` as Route
-                  }
-                  className="font-semibold text-primary underline-offset-2 hover:underline"
-                >
-                  Open Precision Image Desk →
-                </a>
-              </div>
-            ) : null}
-
-            <div className="grid gap-2">
-              <div className="flex items-center justify-between gap-3">
-                <label
-                  className="text-sm font-semibold text-foreground"
-                  htmlFor="generation-project"
-                >
-                  Project
-                </label>
-                <a
-                  href={`/app/${organizationSlug}/projects`}
-                  className="text-xs font-semibold text-primary"
-                >
-                  Manage projects
-                </a>
-              </div>
-              <select
-                id="generation-project"
-                value={selectedProjectId}
-                onChange={(event) => setProjectId(event.target.value)}
-                disabled={busy || isEnhancing}
-                className="min-h-11 w-full rounded-xl border border-input bg-card px-3 text-foreground"
-              >
-                <option value="">No project</option>
-                {(data?.projects ?? []).map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs text-subtle-foreground">
-                Optional. The generation and its output asset stay linked to the
-                selected project.
-              </p>
-            </div>
-          </div>
-
           {activeMode === "VOICE" ? (
             <>
               <div className="group">
@@ -2071,7 +2030,7 @@ export function GenerationStudio({
                   htmlFor="voice-text"
                   className="block text-sm font-semibold text-foreground"
                 >
-                  Speech synthesis text
+                  What should it say?
                 </label>
                 <div className="relative">
                   <textarea
@@ -2083,12 +2042,12 @@ export function GenerationStudio({
                     }}
                     maxLength={4096}
                     disabled={busy || isEnhancing}
-                    placeholder="Enter clear, natural text for speech synthesis…"
-                    className="min-h-44 w-full rounded-2xl border border-input bg-card p-4 pb-10 text-foreground placeholder:text-muted-foreground"
+                    placeholder="Write it the way you would say it out loud…"
+                    className="mt-2 min-h-40 w-full rounded-2xl border border-input bg-card p-4 pb-10 text-foreground placeholder:text-muted-foreground"
                   />
                   <div className="absolute bottom-3 right-3 text-xs text-muted-foreground">
-                    {voiceText.length} / 4096 chars · {estimatedUnits} block
-                    {estimatedUnits === 1 ? "" : "s"}
+                    {voiceText.length.toLocaleString("en-US")} of 4,096
+                    characters
                   </div>
                 </div>
               </div>
@@ -2131,14 +2090,8 @@ export function GenerationStudio({
                   {providerDisplayName(enhancementAttribution.provider)}
                 </p>
               )}
-              {variant === "advanced" &&
-              !enhancementAttribution &&
-              promptEnhancementModels.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Prompt Enhance is unavailable until an eligible model is
-                  enabled, priced, and configured.
-                </p>
-              ) : null}
+
+              {modelSettings}
 
               <div className={variant === "quick" ? "hidden" : "space-y-4"}>
                 <div className="flex items-center justify-between">
@@ -2349,9 +2302,11 @@ export function GenerationStudio({
                     placeholder={
                       videoWorkflow === "TALKING_AVATAR"
                         ? "Optional: subtle smile, natural gestures, steady eye contact…"
-                        : "A cinematic product photograph in warm Omani desert light…"
+                        : activeMode === "VIDEO"
+                          ? "A slow push-in on a perfume bottle as smoke curls around it…"
+                          : "A cinematic product photograph in warm Omani desert light…"
                     }
-                    className="min-h-44 w-full rounded-2xl border border-input bg-card p-4 text-foreground placeholder:text-muted-foreground"
+                    className="mt-2 min-h-32 w-full rounded-2xl border border-input bg-card p-4 text-base leading-7 text-foreground placeholder:text-muted-foreground sm:text-lg"
                   />
                 </div>
               </div>
@@ -2404,14 +2359,8 @@ export function GenerationStudio({
                   {providerDisplayName(enhancementAttribution.provider)}
                 </p>
               )}
-              {variant === "advanced" &&
-              !enhancementAttribution &&
-              promptEnhancementModels.length === 0 ? (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Prompt Enhance is unavailable until an eligible model is
-                  enabled, priced, and configured.
-                </p>
-              ) : null}
+
+              {modelSettings}
 
               {variant === "advanced" && activeMode === "IMAGE" ? (
                 <section
@@ -3505,19 +3454,6 @@ export function GenerationStudio({
             </>
           )}
 
-          {variant === "quick" ? (
-            <Link
-              href={
-                `/app/${organizationSlug}/${activeMode === "VOICE" ? "speech" : activeMode.toLowerCase()}` as Route
-              }
-              className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary hover:underline"
-            >
-              Open advanced{" "}
-              {activeMode === "VOICE" ? "speech" : activeMode.toLowerCase()}{" "}
-              studio →
-            </Link>
-          ) : null}
-
           <GenerationCostPreview
             quote={activeQuote?.quote}
             modelName={model?.name}
@@ -3532,7 +3468,8 @@ export function GenerationStudio({
 
           <Button
             type="button"
-            className="w-full"
+            size="lg"
+            className="w-full text-sm"
             onClick={() => void generate()}
             aria-busy={busy}
             disabled={

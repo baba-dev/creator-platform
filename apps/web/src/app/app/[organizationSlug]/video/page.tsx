@@ -6,10 +6,15 @@ export default async function VideoPage({
   searchParams,
 }: {
   params: Promise<{ organizationSlug: string }>;
-  searchParams: Promise<{ assetId?: string; tab?: string; learn?: string }>;
+  searchParams: Promise<{
+    assetId?: string;
+    tab?: string;
+    learn?: string;
+    projectId?: string;
+  }>;
 }) {
   const { organizationSlug } = await params;
-  const { assetId, tab, learn } = await searchParams;
+  const { assetId, tab, learn, projectId } = await searchParams;
 
   if (assetId || tab === "editor") {
     const query = new URLSearchParams();
@@ -24,6 +29,7 @@ export default async function VideoPage({
       slug={organizationSlug}
       kind="video"
       learnPostId={learn}
+      initialProjectId={projectId}
     />
   );
 }

@@ -360,6 +360,7 @@ export function VoiceCastingBooth({
     }
   }
 
+  const Heading = presentation === "modal" ? "h2" : "h1";
   return (
     <div
       className={
@@ -388,15 +389,15 @@ export function VoiceCastingBooth({
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="font-display text-lg font-semibold text-foreground">
-                  Voice Casting Booth
-                </h2>
+                <Heading className="font-display text-xl font-semibold text-foreground">
+                  Voice casting
+                </Heading>
                 <StatusBadge tone="info">Seed Speech TTS 2.0</StatusBadge>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {characterName
                   ? `Audition and cast the verified voice for character “${characterName}”`
-                  : "Audition verified BytePlus Seed-TTS voices on-the-fly"}
+                  : "Hear any voice read your line, then choose the one to use."}
               </p>
             </div>
           </div>
@@ -417,7 +418,7 @@ export function VoiceCastingBooth({
         <div className="border-b border-border bg-surface-sunken/40 px-6 py-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <label className="flex-1 text-xs font-semibold text-foreground">
-              Audition Line (Synthesize on-the-fly)
+              Line to read
               <input
                 type="text"
                 value={testPhrase}

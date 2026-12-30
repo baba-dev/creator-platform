@@ -4,7 +4,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Eyebrow } from "@/components/ui/creative";
 import { Icon } from "@/components/ui/icon";
 import {
   MediaCropper,
@@ -856,14 +855,12 @@ export function ImageEditor({
     >
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
         <div>
-          <Eyebrow>Precision image studio</Eyebrow>
-          <h2 className="font-display mt-1 text-2xl font-semibold text-foreground">
-            Edit, layer, and craft.
-          </h2>
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl">
+            Edit an image
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Use Seedream 5.0 Pro for coordinate-guided generative edits, compose
-            assets in a multi-layer canvas with Photoshop PSD export, or perform
-            deterministic pixel transforms.
+            Change part of a picture with AI, build a layered design you can
+            export as a PSD, or crop and resize.
           </p>
         </div>
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { Button } from "@/components/ui/button";
 import { Eyebrow } from "@/components/ui/creative";
+import { ChatMarkdown } from "@/components/studio/chat-markdown";
 import { Icon } from "@/components/ui/icon";
 import { ProcessFeedback } from "@/components/process/process-feedback";
 import {
@@ -822,7 +823,11 @@ export function CreativeConversationWorkspace({
           )}
 
           <span className="hidden sm:inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-            {activeModality}
+            {activeModality === "VOICE"
+              ? "Audio"
+              : activeModality === "VIDEO"
+                ? "Video"
+                : "Image"}
           </span>
           {activeJob?.providerModel?.displayName ? (
             <span className="hidden sm:inline-flex text-xs text-muted-foreground">
@@ -845,330 +850,335 @@ export function CreativeConversationWorkspace({
       {/* Main Conversation Body */}
       <div className="flex-1 overflow-y-auto space-y-6 py-4 pr-1">
         {/* Central Visual Media Canvas */}
-        <section
-          aria-label="Active Generation Canvas"
-          aria-live="polite"
-          aria-atomic="true"
-          className="rounded-2xl border border-border/80 bg-card/70 p-4 sm:p-5 shadow-xs space-y-4"
-        >
-          {/* Lineage Step Selector (when more than 1 job exists) */}
-          {jobs.length > 1 ? (
-            <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-border/60">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider shrink-0">
-                Lineage:
-              </span>
-              <div className="flex items-center gap-1.5 min-w-0">
-                {jobs.map((job, idx) => {
-                  const isCurrent = job.id === activeJob?.id;
-                  const stepNum = jobs.length - idx;
-                  return (
-                    <button
-                      key={job.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedJobId(job.id);
-                        if (job.assets[0]?.id) {
-                          setActiveAssetId(job.assets[0].id);
-                        }
-                      }}
-                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition shrink-0 ${
-                        isCurrent
-                          ? "bg-primary text-primary-foreground font-bold shadow-xs"
-                          : "border border-border/70 bg-card text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      <span>Step {stepNum}</span>
-                      {job.providerModel?.displayName ? (
-                        <span className="opacity-75 text-[10px]">
-                          ({job.providerModel.displayName})
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
+        {jobs.length === 0 && messages.length > 0 ? null : (
+          <section
+            aria-label="Active Generation Canvas"
+            aria-live="polite"
+            aria-atomic="true"
+            className="rounded-2xl border border-border/80 bg-card/70 p-4 sm:p-5 shadow-xs space-y-4"
+          >
+            {/* Lineage Step Selector (when more than 1 job exists) */}
+            {jobs.length > 1 ? (
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-border/60">
+                <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                  Steps
+                </span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {jobs.map((job, idx) => {
+                    const isCurrent = job.id === activeJob?.id;
+                    const stepNum = jobs.length - idx;
+                    return (
+                      <button
+                        key={job.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedJobId(job.id);
+                          if (job.assets[0]?.id) {
+                            setActiveAssetId(job.assets[0].id);
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition shrink-0 ${
+                          isCurrent
+                            ? "bg-primary text-primary-foreground font-bold shadow-xs"
+                            : "border border-border/70 bg-card text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <span>Step {stepNum}</span>
+                        {job.providerModel?.displayName ? (
+                          <span className="opacity-75 text-[10px]">
+                            ({job.providerModel.displayName})
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ) : null}
-
-          <div className="flex items-center justify-between gap-2">
-            <Eyebrow>Active Canvas</Eyebrow>
-            {activeAssetIndex >= 0 ? (
-              <span className="font-handwriting text-sm text-primary">
-                ✦ Focus: Output #{activeAssetIndex + 1}
-              </span>
             ) : null}
-          </div>
 
-          {isJobPending ? (
-            <div className="py-12">
-              <ProcessFeedback
-                kind="loading"
-                title="Creating your media..."
-                description="Your generation is actively processing. You can send your next creative instruction while it finishes."
-              />
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold text-muted-foreground">
+                Latest result
+              </h2>
+              {activeAssetIndex >= 0 ? (
+                <span className="text-xs font-semibold text-primary">
+                  Output {activeAssetIndex + 1}
+                </span>
+              ) : null}
             </div>
-          ) : activeJob?.status === "FAILED" ? (
-            <div className="py-6">
-              <ProcessFeedback
-                kind="error"
-                title="Generation could not complete"
-                description={
-                  activeJob.errorMessage ||
-                  "The provider encountered an issue. Try editing your prompt or changing the model."
-                }
-              />
-              <div className="mt-4 flex gap-3">
-                <Button size="sm" onClick={() => void handleSend("retry")}>
-                  Retry
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => void handleSend("Try another model")}
-                >
-                  Try another model
-                </Button>
+
+            {isJobPending ? (
+              <div className="py-12">
+                <ProcessFeedback
+                  kind="loading"
+                  title="Creating your media..."
+                  description="Your generation is actively processing. You can send your next creative instruction while it finishes."
+                />
               </div>
-            </div>
-          ) : activeJob?.status === "MANUAL_REVIEW" ? (
-            <div className="py-6">
-              <ProcessFeedback
-                kind="delayed"
-                title="Under review"
-                description={
-                  activeJob.errorMessage ||
-                  "This generation requires review before proceeding. Reserved credits are held and will be settled once verified."
-                }
-              />
-            </div>
-          ) : activeJob?.status === "CANCELLED" ? (
-            <div className="py-6">
-              <ProcessFeedback
-                kind="recoverable"
-                title="Generation cancelled"
-                description="This generation was cancelled. Reserved credits have been returned to your balance."
-              />
-            </div>
-          ) : activeJob &&
-            activeJob.status === "SUCCEEDED" &&
-            (!activeJob.assets || activeJob.assets.length === 0) ? (
-            <div className="py-6">
-              <ProcessFeedback
-                kind="recoverable"
-                title="Outputs unavailable"
-                description="The generation finished, but no media assets were stored. Try retrying with different settings."
-              />
-              <div className="mt-4 flex gap-3">
-                <Button size="sm" onClick={() => void handleSend("retry")}>
-                  Retry
-                </Button>
-              </div>
-            </div>
-          ) : activeAsset ? (
-            <div className="space-y-3">
-              {/* Media Player / Canvas Preview */}
-              {activeAsset.mimeType.startsWith("video/") ? (
-                <div className="relative overflow-hidden rounded-xl bg-black max-h-[500px] flex items-center justify-center">
-                  <video
-                    controls
-                    playsInline
-                    src={`/api/assets/${encodeURIComponent(activeAsset.id)}`}
-                    className="w-full max-h-[480px] object-contain rounded-xl"
-                  />
+            ) : activeJob?.status === "FAILED" ? (
+              <div className="py-6">
+                <ProcessFeedback
+                  kind="error"
+                  title="Generation could not complete"
+                  description={
+                    activeJob.errorMessage ||
+                    "The provider encountered an issue. Try editing your prompt or changing the model."
+                  }
+                />
+                <div className="mt-4 flex gap-3">
+                  <Button size="sm" onClick={() => void handleSend("retry")}>
+                    Retry
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void handleSend("Try another model")}
+                  >
+                    Try another model
+                  </Button>
                 </div>
-              ) : activeAsset.mimeType.startsWith("audio/") ? (
-                <div className="rounded-xl border border-border bg-card p-5 space-y-3">
-                  <div className="flex items-center gap-3">
-                    <Icon name="voice" className="size-6 text-primary" />
-                    <div>
-                      <p className="text-xs font-semibold text-foreground">
-                        Generated Speech Audio
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {activeJob?.providerModel?.displayName ?? "Voice Model"}
-                      </p>
-                    </div>
+              </div>
+            ) : activeJob?.status === "MANUAL_REVIEW" ? (
+              <div className="py-6">
+                <ProcessFeedback
+                  kind="delayed"
+                  title="Under review"
+                  description={
+                    activeJob.errorMessage ||
+                    "This generation requires review before proceeding. Reserved credits are held and will be settled once verified."
+                  }
+                />
+              </div>
+            ) : activeJob?.status === "CANCELLED" ? (
+              <div className="py-6">
+                <ProcessFeedback
+                  kind="recoverable"
+                  title="Generation cancelled"
+                  description="This generation was cancelled. Reserved credits have been returned to your balance."
+                />
+              </div>
+            ) : activeJob &&
+              activeJob.status === "SUCCEEDED" &&
+              (!activeJob.assets || activeJob.assets.length === 0) ? (
+              <div className="py-6">
+                <ProcessFeedback
+                  kind="recoverable"
+                  title="Outputs unavailable"
+                  description="The generation finished, but no media assets were stored. Try retrying with different settings."
+                />
+                <div className="mt-4 flex gap-3">
+                  <Button size="sm" onClick={() => void handleSend("retry")}>
+                    Retry
+                  </Button>
+                </div>
+              </div>
+            ) : activeAsset ? (
+              <div className="space-y-3">
+                {/* Media Player / Canvas Preview */}
+                {activeAsset.mimeType.startsWith("video/") ? (
+                  <div className="relative overflow-hidden rounded-xl bg-black max-h-[500px] flex items-center justify-center">
+                    <video
+                      controls
+                      playsInline
+                      src={`/api/assets/${encodeURIComponent(activeAsset.id)}`}
+                      className="w-full max-h-[480px] object-contain rounded-xl"
+                    />
                   </div>
-                  <audio
-                    controls
-                    src={`/api/assets/${encodeURIComponent(activeAsset.id)}`}
-                    className="w-full"
-                  />
-                </div>
-              ) : (
-                <div className="group relative max-h-[520px] overflow-hidden rounded-xl border border-border/80 bg-black/5 flex items-center justify-center">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={
-                      activeAsset.previewUrl ??
-                      `/api/assets/${encodeURIComponent(activeAsset.id)}/variant/preview`
-                    }
-                    onError={(e) => {
-                      retryBoundedDerivative(
-                        e.currentTarget,
+                ) : activeAsset.mimeType.startsWith("audio/") ? (
+                  <div className="rounded-xl border border-border bg-card p-5 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <Icon name="voice" className="size-6 text-primary" />
+                      <div>
+                        <p className="text-xs font-semibold text-foreground">
+                          Generated Speech Audio
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {activeJob?.providerModel?.displayName ??
+                            "Voice Model"}
+                        </p>
+                      </div>
+                    </div>
+                    <audio
+                      controls
+                      src={`/api/assets/${encodeURIComponent(activeAsset.id)}`}
+                      className="w-full"
+                    />
+                  </div>
+                ) : (
+                  <div className="group relative max-h-[520px] overflow-hidden rounded-xl border border-border/80 bg-black/5 flex items-center justify-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={
                         activeAsset.previewUrl ??
-                          `/api/assets/${encodeURIComponent(activeAsset.id)}/variant/preview`,
-                      );
-                    }}
-                    onLoad={(e) => {
-                      e.currentTarget.dataset.derivativeRetry = "0";
-                      e.currentTarget.style.visibility = "visible";
-                    }}
-                    alt="Active Creative Canvas"
-                    className="w-full max-h-[500px] object-contain rounded-xl"
-                  />
-                  {/* Fullscreen / Lightbox Trigger */}
-                  <button
-                    type="button"
-                    onClick={() => setLightboxAssetId(activeAsset.id)}
-                    title="Fullscreen zoom"
-                    className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 grid size-8 place-items-center rounded-lg bg-black/60 text-white backdrop-blur-xs transition hover:bg-black/80"
-                  >
-                    <Icon name="external" className="size-4" />
-                  </button>
-                </div>
-              )}
+                        `/api/assets/${encodeURIComponent(activeAsset.id)}/variant/preview`
+                      }
+                      onError={(e) => {
+                        retryBoundedDerivative(
+                          e.currentTarget,
+                          activeAsset.previewUrl ??
+                            `/api/assets/${encodeURIComponent(activeAsset.id)}/variant/preview`,
+                        );
+                      }}
+                      onLoad={(e) => {
+                        e.currentTarget.dataset.derivativeRetry = "0";
+                        e.currentTarget.style.visibility = "visible";
+                      }}
+                      alt="Active Creative Canvas"
+                      className="w-full max-h-[500px] object-contain rounded-xl"
+                    />
+                    {/* Fullscreen / Lightbox Trigger */}
+                    <button
+                      type="button"
+                      onClick={() => setLightboxAssetId(activeAsset.id)}
+                      title="Fullscreen zoom"
+                      className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 grid size-8 place-items-center rounded-lg bg-black/60 text-white backdrop-blur-xs transition hover:bg-black/80"
+                    >
+                      <Icon name="external" className="size-4" />
+                    </button>
+                  </div>
+                )}
 
-              {/* Asset Action Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-foreground">
-                    Output #{activeAssetIndex + 1}
-                  </span>
-                  {activeAsset.width && activeAsset.height ? (
-                    <span className="rounded-sm bg-surface-sunken px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
-                      {activeAsset.width} × {activeAsset.height}
+                {/* Asset Action Toolbar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/60">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-foreground">
+                      Output #{activeAssetIndex + 1}
                     </span>
-                  ) : null}
-                </div>
+                    {activeAsset.width && activeAsset.height ? (
+                      <span className="rounded-sm bg-surface-sunken px-1.5 py-0.5 text-[10px] font-mono text-muted-foreground">
+                        {activeAsset.width} × {activeAsset.height}
+                      </span>
+                    ) : null}
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <a
-                    href={`/api/assets/${encodeURIComponent(activeAsset.id)}`}
-                    download
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground hover:border-primary/40 transition"
-                    title="Download asset locally"
-                  >
-                    <span>Download</span>
-                  </a>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <a
+                      href={`/api/assets/${encodeURIComponent(activeAsset.id)}`}
+                      download
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground hover:border-primary/40 transition"
+                      title="Download asset locally"
+                    >
+                      <span>Download</span>
+                    </a>
 
-                  <Link
-                    href={
-                      `/app/${organizationSlug}/assets?assetId=${encodeURIComponent(activeAsset.id)}` as Route
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
-                    title="View in Asset Library"
-                  >
-                    <span>Asset Library</span>
-                  </Link>
+                    <Link
+                      href={
+                        `/app/${organizationSlug}/assets?assetId=${encodeURIComponent(activeAsset.id)}` as Route
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
+                      title="View in Asset Library"
+                    >
+                      <span>Asset Library</span>
+                    </Link>
 
-                  {activeModality === "IMAGE" ? (
-                    <>
+                    {activeModality === "IMAGE" ? (
+                      <>
+                        <Link
+                          href={
+                            `/app/${organizationSlug}/image?assetId=${encodeURIComponent(activeAsset.id)}` as Route
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 font-semibold text-primary hover:bg-primary/20 transition"
+                          title="Open in Image Studio"
+                        >
+                          <span>Open Studio</span>
+                        </Link>
+                        <Link
+                          href={
+                            `/app/${organizationSlug}/image?tab=ai&assetId=${encodeURIComponent(activeAsset.id)}` as Route
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
+                          title="AI Retouch & Inpainting"
+                        >
+                          <span>AI Retouch</span>
+                        </Link>
+                      </>
+                    ) : activeModality === "VIDEO" ? (
                       <Link
                         href={
-                          `/app/${organizationSlug}/image?assetId=${encodeURIComponent(activeAsset.id)}` as Route
+                          `/app/${organizationSlug}/video?assetId=${encodeURIComponent(activeAsset.id)}` as Route
                         }
                         className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 font-semibold text-primary hover:bg-primary/20 transition"
-                        title="Open in Image Studio"
+                        title="Open in Video Studio"
                       >
                         <span>Open Studio</span>
                       </Link>
-                      <Link
-                        href={
-                          `/app/${organizationSlug}/image?tab=ai&assetId=${encodeURIComponent(activeAsset.id)}` as Route
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-card px-2.5 py-1 font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition"
-                        title="AI Retouch & Inpainting"
-                      >
-                        <span>AI Retouch</span>
-                      </Link>
-                    </>
-                  ) : activeModality === "VIDEO" ? (
-                    <Link
-                      href={
-                        `/app/${organizationSlug}/video?assetId=${encodeURIComponent(activeAsset.id)}` as Route
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 font-semibold text-primary hover:bg-primary/20 transition"
-                      title="Open in Video Studio"
-                    >
-                      <span>Open Studio</span>
-                    </Link>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </div>
-              </div>
 
-              {/* Variations Strip (if multiple outputs exist) */}
-              {activeJob && activeJob.assets.length > 1 ? (
-                <div className="pt-2">
-                  <div className="flex items-center justify-between pb-1.5">
-                    <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                      Batch Variations ({activeJob.assets.length})
-                    </span>
-                    <span className="font-handwriting text-xs text-muted-foreground">
-                      Click to focus
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {activeJob.assets.map((asset, idx) => {
-                      const isSelected = asset.id === activeAsset.id;
-                      const outputNum = idx + 1;
-                      return (
-                        <button
-                          key={asset.id}
-                          type="button"
-                          onClick={() => void selectAsset(asset.id)}
-                          aria-label={`Select output #${outputNum}`}
-                          aria-pressed={isSelected}
-                          className={`group relative aspect-square overflow-hidden rounded-xl border cursor-pointer transition text-left ${
-                            isSelected
-                              ? "border-primary ring-2 ring-primary shadow-sm"
-                              : "border-border hover:border-primary/50"
-                          }`}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={
-                              asset.thumbnailUrl ??
-                              `/api/assets/${encodeURIComponent(asset.id)}/variant/thumbnail`
-                            }
-                            onError={(e) => {
-                              retryBoundedDerivative(
-                                e.currentTarget,
+                {/* Variations Strip (if multiple outputs exist) */}
+                {activeJob && activeJob.assets.length > 1 ? (
+                  <div className="pt-2">
+                    <div className="flex items-center justify-between pb-1.5">
+                      <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                        Batch Variations ({activeJob.assets.length})
+                      </span>
+                      <span className="font-handwriting text-xs text-muted-foreground">
+                        Click to focus
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {activeJob.assets.map((asset, idx) => {
+                        const isSelected = asset.id === activeAsset.id;
+                        const outputNum = idx + 1;
+                        return (
+                          <button
+                            key={asset.id}
+                            type="button"
+                            onClick={() => void selectAsset(asset.id)}
+                            aria-label={`Select output #${outputNum}`}
+                            aria-pressed={isSelected}
+                            className={`group relative aspect-square overflow-hidden rounded-xl border cursor-pointer transition text-left ${
+                              isSelected
+                                ? "border-primary ring-2 ring-primary shadow-sm"
+                                : "border-border hover:border-primary/50"
+                            }`}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={
                                 asset.thumbnailUrl ??
-                                  `/api/assets/${encodeURIComponent(asset.id)}/variant/thumbnail`,
-                              );
-                            }}
-                            onLoad={(e) => {
-                              e.currentTarget.dataset.derivativeRetry = "0";
-                              e.currentTarget.style.visibility = "visible";
-                            }}
-                            alt={`Output #${outputNum}`}
-                            className="size-full object-cover group-hover:scale-102 transition duration-200"
-                            loading="lazy"
-                          />
-                          <span className="absolute top-1.5 left-1.5 flex size-5 items-center justify-center rounded-sm bg-black/60 text-[10px] font-bold text-white backdrop-blur-xs">
-                            #{outputNum}
-                          </span>
-                          {isSelected ? (
-                            <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold shadow-xs">
-                              ✓
+                                `/api/assets/${encodeURIComponent(asset.id)}/variant/thumbnail`
+                              }
+                              onError={(e) => {
+                                retryBoundedDerivative(
+                                  e.currentTarget,
+                                  asset.thumbnailUrl ??
+                                    `/api/assets/${encodeURIComponent(asset.id)}/variant/thumbnail`,
+                                );
+                              }}
+                              onLoad={(e) => {
+                                e.currentTarget.dataset.derivativeRetry = "0";
+                                e.currentTarget.style.visibility = "visible";
+                              }}
+                              alt={`Output #${outputNum}`}
+                              className="size-full object-cover group-hover:scale-102 transition duration-200"
+                              loading="lazy"
+                            />
+                            <span className="absolute top-1.5 left-1.5 flex size-5 items-center justify-center rounded-sm bg-black/60 text-[10px] font-bold text-white backdrop-blur-xs">
+                              #{outputNum}
                             </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
+                            {isSelected ? (
+                              <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground text-[10px] font-bold shadow-xs">
+                                ✓
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <div className="py-12 text-center text-sm text-muted-foreground">
-              {jobs.length === 0
-                ? "Ask a question, sketch an idea or create your first image, video or voice."
-                : "Select a step above to view its output."}
-            </div>
-          )}
-        </section>
+                ) : null}
+              </div>
+            ) : (
+              <div className="py-12 text-center text-sm text-muted-foreground">
+                {jobs.length === 0
+                  ? "Ask a question, sketch an idea or create your first image, video or voice."
+                  : "Select a step above to view its output."}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Turn Timeline / Message Stream */}
         <section aria-label="Turn History" className="space-y-4 pt-2">
@@ -1189,7 +1199,11 @@ export function CreativeConversationWorkspace({
                       : "border border-border/80 bg-card text-foreground shadow-2xs"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap">{message.content}</p>
+                  {isUser ? (
+                    <p className="whitespace-pre-wrap">{message.content}</p>
+                  ) : (
+                    <ChatMarkdown content={message.content} />
+                  )}
                   {meta?.handoffToolId
                     ? (() => {
                         const tool = WORKSPACE_TOOLS.find(

@@ -96,6 +96,7 @@ export function SettingsModal({
 
   return createPortal(
     <div
+      data-surface="app"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-dialog-title"

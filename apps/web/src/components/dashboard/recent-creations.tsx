@@ -3,6 +3,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/ui/icon";
 import { RecentCreationsRefresh } from "@/components/dashboard/recent-creations-refresh";
+import { formatDate } from "@/lib/job-display";
 import { creationPrompt } from "@/lib/recent-creations";
 
 type MediaKind = "IMAGE" | "VIDEO" | "VOICE";
@@ -54,28 +55,22 @@ export function RecentCreations({
       />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.19em] text-primary">
-            Made in your workspace
-          </p>
           <h2
             id="recent-creations-heading"
-            className="font-display mt-2 text-xl font-semibold text-foreground"
+            className="font-display text-xl font-semibold text-foreground"
           >
             Recent creations
           </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Your latest images, videos and sound, ready to revisit.
-          </p>
         </div>
         <Link
           href={history as Route}
           className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          View all history <Icon name="arrow" className="size-4" />
+          All history
         </Link>
       </div>
       {jobs.length ? (
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {jobs.map((job) => {
             const url = `${history}/${encodeURIComponent(job.id)}`;
             const artwork = preview(job.asset, job.mediaKind);
@@ -93,7 +88,9 @@ export function RecentCreations({
               : pending
                 ? "In progress"
                 : failed
-                  ? job.status.toLowerCase()
+                  ? job.status === "FAILED"
+                    ? "Failed"
+                    : "Cancelled"
                   : "Ready";
             const statusTone = review
               ? "text-warning"
@@ -194,10 +191,7 @@ export function RecentCreations({
                         dateTime={job.createdAt.toISOString()}
                         className="text-muted-foreground"
                       >
-                        {job.createdAt.toLocaleDateString("en-GB", {
-                          day: "numeric",
-                          month: "short",
-                        })}
+                        {formatDate(job.createdAt)}
                       </time>
                     </div>
                     {review ? (
@@ -216,7 +210,8 @@ export function RecentCreations({
                       href={`/api/assets/${encodeURIComponent(job.asset.id)}?download=1`}
                       className="inline-flex min-h-9 items-center gap-1.5 font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                     >
-                      <Icon name="assets" className="size-3.5" /> Download
+                      <Icon name="upload" className="size-3.5 rotate-180" />{" "}
+                      Download
                     </a>
                   </div>
                 ) : null}

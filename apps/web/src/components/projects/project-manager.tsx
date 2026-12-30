@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { Eyebrow } from "@/components/ui/creative";
 import { Icon } from "@/components/ui/icon";
+import { MediaThumb } from "@/components/ui/job-media";
+import { PageHeader } from "@/components/ui/page-header";
 import { StatusDot, Tape } from "@/components/ui/sketch";
 
 export type ProjectRow = {
@@ -17,6 +18,7 @@ export type ProjectRow = {
   updatedAt: string;
   generationCount: number;
   assetCount: number;
+  covers: { id: string; mediaKind: string; variants: { kind: string }[] }[];
 };
 
 export function ProjectManager({
@@ -65,7 +67,7 @@ export function ProjectManager({
     const body = (await response.json()) as {
       error?: string;
       projects?: Array<
-        Omit<ProjectRow, "generationCount" | "assetCount"> & {
+        Omit<ProjectRow, "generationCount" | "assetCount" | "covers"> & {
           _count: { generationJobs: number; assets: number };
         }
       >;
@@ -73,9 +75,11 @@ export function ProjectManager({
     if (!response.ok || !body.projects) {
       throw new Error(body.error ?? "Unable to refresh projects.");
     }
-    setProjects(
-      body.projects.map((project) => ({
+    const refreshed = body.projects;
+    setProjects((current) =>
+      refreshed.map((project) => ({
         ...project,
+        covers: current.find((row) => row.id === project.id)?.covers ?? [],
         generationCount: project._count.generationJobs,
         assetCount: project._count.assets,
       })),
@@ -162,27 +166,21 @@ export function ProjectManager({
   }
 
   return (
-    <div className="page-reveal">
-      <section className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <Eyebrow>Creative organization</Eyebrow>
-          <h1 className="font-display mt-3 text-4xl font-semibold tracking-[-0.04em] text-foreground sm:text-5xl">
-            Projects
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-            Keep generations and their media together by campaign, client, or
-            idea. Archiving preserves history without cluttering new work.
-          </p>
-        </div>
-        {canWrite ? (
-          <Button type="button" onClick={startCreate}>
-            <Icon name="plus" className="size-4" />
-            New project
-          </Button>
-        ) : null}
-      </section>
+    <div>
+      <PageHeader
+        title="Projects"
+        description="Group work by campaign or client. New generations you file here stay together with their media."
+        actions={
+          canWrite ? (
+            <Button type="button" onClick={startCreate}>
+              <Icon name="plus" className="size-4" />
+              New project
+            </Button>
+          ) : null
+        }
+      />
 
-      <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           {projects.filter((project) => !project.archivedAt).length} active ·{" "}
           {projects.filter((project) => project.archivedAt).length} archived
@@ -272,78 +270,94 @@ export function ProjectManager({
           {visibleProjects.map((project) => (
             <article
               key={project.id}
-              className="hover-lift relative overflow-hidden rounded-[22px] border border-border bg-card/88 p-5 shadow-xs"
+              className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition-colors hover:border-primary/40"
             >
-              <span className="absolute inset-x-0 top-0 h-0.5 bg-[var(--gradient-spectrum)] opacity-50" />
-              <div className="flex items-start justify-between gap-3">
-                <span className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary">
-                  <Icon name="projects" className="size-5" />
-                </span>
-                <StatusDot tone={project.archivedAt ? "warning" : "success"}>
-                  {project.archivedAt ? "Archived" : "Active"}
-                </StatusDot>
+              <div
+                aria-hidden="true"
+                className="grid h-40 grid-cols-[2fr_1fr] grid-rows-2 gap-0.5 bg-surface-sunken"
+              >
+                {project.covers.length ? (
+                  project.covers.map((cover, index) => (
+                    <MediaThumb
+                      key={cover.id}
+                      asset={cover}
+                      kind={cover.mediaKind}
+                      className={
+                        project.covers.length === 1
+                          ? "col-span-2 row-span-2"
+                          : index === 0 || project.covers.length === 2
+                            ? "row-span-2"
+                            : ""
+                      }
+                    />
+                  ))
+                ) : (
+                  <span className="col-span-2 row-span-2 grid place-items-center text-muted-foreground">
+                    <Icon name="projects" className="size-8" />
+                  </span>
+                )}
               </div>
-              <h2 className="font-display mt-5 text-xl font-semibold text-foreground">
-                {project.name}
-              </h2>
-              <p className="mt-2 min-h-10 text-sm leading-5 text-muted-foreground">
-                {project.description || "No description yet."}
-              </p>
-              <dl className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-surface-sunken p-3">
-                <div>
-                  <dt className="text-[10px] uppercase tracking-wider text-subtle-foreground">
-                    Generations
-                  </dt>
-                  <dd className="mt-1 text-lg font-semibold tabular-nums text-foreground">
-                    {project.generationCount}
-                  </dd>
+              <div className="flex flex-1 flex-col p-4 sm:p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="font-display text-lg font-semibold leading-snug text-foreground">
+                    <Link
+                      href={`/app/${organizationSlug}/projects/${project.id}`}
+                      className="after:absolute after:inset-0 group-hover:text-primary"
+                    >
+                      {project.name}
+                    </Link>
+                  </h2>
+                  {project.archivedAt ? (
+                    <StatusDot tone="warning">Archived</StatusDot>
+                  ) : null}
                 </div>
-                <div>
-                  <dt className="text-[10px] uppercase tracking-wider text-subtle-foreground">
-                    Assets
-                  </dt>
-                  <dd className="mt-1 text-lg font-semibold tabular-nums text-foreground">
-                    {project.assetCount}
-                  </dd>
+                {project.description ? (
+                  <p className="mt-1.5 line-clamp-2 text-sm leading-5 text-muted-foreground">
+                    {project.description}
+                  </p>
+                ) : null}
+                <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+                  <p className="text-xs tabular-nums text-muted-foreground">
+                    {project.generationCount}{" "}
+                    {project.generationCount === 1
+                      ? "generation"
+                      : "generations"}
+                    , {project.assetCount}{" "}
+                    {project.assetCount === 1 ? "asset" : "assets"}
+                  </p>
+                  {canWrite ? (
+                    <div className="relative z-10 -mr-2 flex">
+                      {!project.archivedAt ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => startEdit(project)}
+                          disabled={Boolean(busyId)}
+                          aria-label={`Edit ${project.name}`}
+                        >
+                          Edit
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          void setArchived(project, !project.archivedAt)
+                        }
+                        disabled={Boolean(busyId)}
+                        aria-label={`${project.archivedAt ? "Restore" : "Archive"} ${project.name}`}
+                      >
+                        {busyId === project.id
+                          ? "Updating…"
+                          : project.archivedAt
+                            ? "Restore"
+                            : "Archive"}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
-              </dl>
-              <div className="mt-5 flex flex-wrap items-center gap-2">
-                <Button asChild size="sm" variant="secondary">
-                  <Link
-                    href={`/app/${organizationSlug}/projects/${project.id}`}
-                  >
-                    Open
-                  </Link>
-                </Button>
-                {canWrite && !project.archivedAt ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => startEdit(project)}
-                    disabled={Boolean(busyId)}
-                  >
-                    Edit
-                  </Button>
-                ) : null}
-                {canWrite ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() =>
-                      void setArchived(project, !project.archivedAt)
-                    }
-                    disabled={Boolean(busyId)}
-                    className={project.archivedAt ? "" : "text-destructive"}
-                  >
-                    {busyId === project.id
-                      ? "Updating…"
-                      : project.archivedAt
-                        ? "Restore"
-                        : "Archive"}
-                  </Button>
-                ) : null}
               </div>
             </article>
           ))}
@@ -354,7 +368,7 @@ export function ProjectManager({
             <Icon name="projects" className="size-6" />
           </span>
           <h2 className="font-display mt-4 text-xl font-semibold text-foreground">
-            {showArchived ? "No projects yet" : "Your creative desk is clear"}
+            {showArchived ? "No projects yet" : "No active projects"}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
             Create a project to group new generations and their output assets.

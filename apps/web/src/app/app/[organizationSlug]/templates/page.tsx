@@ -1,11 +1,9 @@
 import { db } from "@aiwa/db";
-import Link from "next/link";
 
 import {
   TemplateLibrary,
   type TemplateCardData,
 } from "@/components/templates/template-library";
-import { Eyebrow } from "@/components/ui/creative";
 import { Icon } from "@/components/ui/icon";
 import { requireOrganizationPermission } from "@/lib/request-auth";
 
@@ -89,23 +87,14 @@ export default async function TemplatesPage({
       <div className="creative-glow pointer-events-none fixed inset-0" />
       <div className="paper-grid pointer-events-none fixed inset-x-0 top-0 h-[620px] opacity-30 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
       <div className="relative mx-auto max-w-[1500px] px-4 py-8 sm:px-7 lg:px-10 lg:py-10">
-        <Link
-          href={`/app/${organizationSlug}`}
-          className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary"
-        >
-          <span aria-hidden="true">←</span> Workspace
-        </Link>
-
-        <section className="mt-4 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <section className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <Eyebrow>Creative starting points</Eyebrow>
-            <h1 className="font-display mt-3 max-w-3xl text-4xl font-semibold tracking-[-0.045em] sm:text-5xl lg:text-6xl">
-              Skip the blank canvas.
+            <h1 className="font-display text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
+              Templates
             </h1>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-              Pick a visual starting point and create immediately in your
-              existing Studio. The recipe takes care of setup; you stay in
-              control.
+              Pick a look and the studio opens with the settings filled in.
+              Nothing is charged until you generate.
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2 rounded-2xl border border-border bg-card/75 p-2 shadow-xs backdrop-blur">

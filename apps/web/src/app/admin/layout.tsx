@@ -104,7 +104,10 @@ export default async function AdminLayout({
 
   if (session.user.platformRole !== "USER" && !session.user.twoFactorEnabled) {
     return (
-      <main className="relative min-h-screen bg-background text-foreground">
+      <main
+        data-surface="app"
+        className="relative min-h-screen bg-background text-foreground"
+      >
         <header className="flex min-h-[72px] items-center justify-between border-b border-border bg-background/80 px-5 backdrop-blur-xl sm:px-8">
           <Brand />
           <div className="flex items-center gap-3">
@@ -142,7 +145,10 @@ export default async function AdminLayout({
   const roleLabel = session.user.platformRole.replaceAll("_", " ");
 
   return (
-    <main className="relative min-h-screen bg-background text-foreground">
+    <main
+      data-surface="app"
+      className="relative min-h-screen bg-background text-foreground"
+    >
       <div className="relative mx-auto grid min-h-screen min-w-0 max-w-[1800px] xl:grid-cols-[264px_minmax(0,1fr)]">
         <aside className="hidden border-r border-border bg-sidebar/90 px-4 py-5 backdrop-blur-xl xl:flex xl:flex-col">
           <div className="px-2">

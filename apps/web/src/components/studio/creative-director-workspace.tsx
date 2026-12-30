@@ -153,22 +153,16 @@ export function CreativeDirectorWorkspace({
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-65px)] max-w-[1600px] flex-col p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto flex h-[calc(100dvh-65px)] max-w-[1600px] flex-col p-4 sm:p-6">
       {/* Studio Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
         <div>
-          <div className="flex items-center gap-2">
-            <Eyebrow>Creative Direction & Dispatch</Eyebrow>
-            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold text-primary">
-              Multi-Studio Bridge
-            </span>
-          </div>
-          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Creative Director
+          <h1 className="font-display text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl">
+            Creative director
           </h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Brainstorm campaigns, refine aesthetic prompts, and dispatch
-            directly to Image, Video, and Speech studios.
+          <p className="mt-1 text-sm text-muted-foreground">
+            Shape a campaign idea, then send its prompts straight to the image,
+            video or voice studio.
           </p>
         </div>
 

@@ -178,6 +178,44 @@ describe("private image storage", () => {
     }
   });
 
+  it("reads tenant-scoped exports and uploads by their opaque object key", async () => {
+    const root = await mkdtemp(join(tmpdir(), "aiwa-storage-tenant-"));
+    vi.stubEnv("ASSET_STORAGE_ROOT", root);
+    const bytes = Buffer.from("exported-video-bytes");
+    const objectKey = createAssetObjectKey("org_test", "mp4");
+    try {
+      await new LocalAssetStorage(root).put(objectKey, bytes);
+      expect(await readStoredAsset(objectKey)).toEqual(bytes);
+      expect(await storedAssetSize(objectKey)).toBe(bytes.length);
+      expect(await readStoredAssetRange(objectKey, 0, 7)).toEqual(
+        bytes.subarray(0, 8),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["../secret.mp4", "org/../../secret.mp4", "/etc/passwd", ""])(
+    "never reads outside the storage root: %s",
+    async (key) => {
+      vi.stubEnv("ASSET_STORAGE_ROOT", tmpdir());
+      try {
+        await expect(readStoredAsset(key)).rejects.toThrow(
+          "Invalid asset object key.",
+        );
+        await expect(storedAssetSize(key)).rejects.toThrow(
+          "Invalid asset object key.",
+        );
+        await expect(readStoredAssetRange(key, 0, 1)).rejects.toThrow(
+          "Invalid asset object key.",
+        );
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
   it("writes and reads a private MP4 object", async () => {
     const root = await mkdtemp(join(tmpdir(), "creator-video-storage-"));
     vi.stubEnv("ASSET_STORAGE_ROOT", root);

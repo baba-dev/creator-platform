@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   LocalAssetStorage,
   resolveAssetStorageForAsset,
+  resolveLocalAssetPath,
 } from "@aiwa/assets/storage";
 import { lookup } from "node:dns/promises";
 import {
@@ -315,18 +316,31 @@ async function downloadTrustedImage(
 export const MAX_REFERENCE_IMAGE_BYTES = 30 * 1024 * 1024;
 export const MAX_REFERENCE_IMAGE_PIXELS = 36_000_000;
 
-export function storagePath(key: string) {
-  if (!/^[a-zA-Z0-9_-]+\.(png|jpg|webp|mp4|webm|mp3|wav|ogg|pcm)$/.test(key))
-    throw new Error("Invalid storage key");
+function storageRoot(): string {
   const root =
     process.env.ASSET_STORAGE_ROOT ?? "/var/www/creator-platform/shared/assets";
   if (!isAbsolute(root)) throw new Error("Storage root must be absolute");
-  return resolve(root, key);
+  return root;
+}
+
+/** Path of a file this module writes itself, named after its generation job. */
+export function storagePath(key: string) {
+  if (!/^[a-zA-Z0-9_-]+\.(png|jpg|webp|mp4|webm|mp3|wav|ogg|pcm)$/.test(key))
+    throw new Error("Invalid storage key");
+  return resolve(storageRoot(), key);
+}
+
+/**
+ * Path of any stored asset. Exports, uploads and edits use tenant-scoped keys
+ * (`org/<id>/assets/…`), so readers must accept more than generated job names.
+ */
+function storedAssetPath(key: string) {
+  return resolveLocalAssetPath(storageRoot(), key);
 }
 
 export async function readStoredAsset(key: string) {
   // Shared assets live outside the immutable Next.js release bundle.
-  return readFile(/* turbopackIgnore: true */ storagePath(key));
+  return readFile(/* turbopackIgnore: true */ storedAssetPath(key));
 }
 
 export async function deleteStoredAsset(key: string) {
@@ -334,7 +348,7 @@ export async function deleteStoredAsset(key: string) {
 }
 
 export async function storedAssetSize(key: string): Promise<number> {
-  const result = await stat(/* turbopackIgnore: true */ storagePath(key));
+  const result = await stat(/* turbopackIgnore: true */ storedAssetPath(key));
   return result.size;
 }
 
@@ -345,7 +359,10 @@ export async function readStoredAssetRange(
 ): Promise<Buffer> {
   const length = end - start + 1;
   const output = Buffer.allocUnsafe(length);
-  const handle = await open(/* turbopackIgnore: true */ storagePath(key), "r");
+  const handle = await open(
+    /* turbopackIgnore: true */ storedAssetPath(key),
+    "r",
+  );
   try {
     const { bytesRead } = await handle.read(output, 0, length, start);
     return output.subarray(0, bytesRead);

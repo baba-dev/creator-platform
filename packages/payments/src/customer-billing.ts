@@ -1,13 +1,16 @@
 import { db, type Prisma } from "@aiwa/db";
 import { rechargePackages } from "./online-payments";
+import { checkoutOffer } from "./activation";
 import { readPaymobConfig } from "./paymob";
 
 // This is the entire public gateway configuration. Keys and integration IDs
 // stay inside the server package, including when configuration is incomplete.
-export function checkoutOptions() {
+export function checkoutOptions(organizationId = "") {
   try {
-    const config = readPaymobConfig();
-    if (!config || config.checkoutPaused) return null;
+    const base = readPaymobConfig();
+    const offer = base && checkoutOffer(base, organizationId);
+    if (!offer) return null;
+    const { config } = offer;
     const methods: string[] = [];
     if (config.omanNetId) methods.push("OmanNet");
     if (config.integrationIds.some((id) => String(id) !== config.omanNetId))
@@ -15,11 +18,13 @@ export function checkoutOptions() {
     return {
       mode: config.mode,
       methods,
-      packages: Object.entries(rechargePackages).map(([id, baisa]) => ({
-        id,
-        amount: baisa.toString(),
-        credits: baisa.toString(),
-      })),
+      packages: Object.entries(rechargePackages)
+        .filter(([id]) => !offer.pilot || id === "5")
+        .map(([id, baisa]) => ({
+          id,
+          amount: baisa.toString(),
+          credits: baisa.toString(),
+        })),
     };
   } catch {
     return null;
@@ -71,7 +76,7 @@ export async function customerBilling(
     organizationId,
     organization: { ownerUserId: userId, status: "ACTIVE" as const },
   };
-  const options = checkoutOptions();
+  const options = checkoutOptions(organizationId);
   const now = new Date();
   const [rows, selected, active] = await Promise.all([
     db.onlinePayment.findMany({

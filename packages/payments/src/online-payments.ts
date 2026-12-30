@@ -1,3 +1,4 @@
+import { checkoutOffer } from "./activation";
 import { captureBilling, captureEnabled } from "./billing-records";
 import { db, Prisma } from "@aiwa/db";
 import { grantCredits } from "@aiwa/credits";
@@ -27,7 +28,10 @@ export async function startOnlinePayment(
     billing: PaymobBilling;
   },
 ) {
-  if (config.checkoutPaused) return { kind: "paused" } as const;
+  const offer = checkoutOffer(config, input.organizationId);
+  if (!offer || (offer.pilot && input.packageId !== "5"))
+    return { kind: "paused" } as const;
+  config = offer.config;
   const amountBaisa = rechargePackages[input.packageId];
   const result = await db.$transaction(
     async (tx) => {
@@ -113,6 +117,7 @@ export async function startOnlinePayment(
   if (result.kind !== "created") return result;
   try {
     const intention = await createPaymobIntention(config, {
+      organizationId: input.organizationId,
       paymentId: result.paymentId,
       amountBaisa,
       billing: input.billing,

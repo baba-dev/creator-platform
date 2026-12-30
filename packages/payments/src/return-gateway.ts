@@ -1,3 +1,4 @@
+import { livePolicy } from "./activation";
 import type { Prisma } from "@aiwa/db";
 import { inquiryConfig } from "./inquiry";
 import { readPaymobConfig } from "./paymob";
@@ -9,7 +10,7 @@ export function returnConfig() {
   const base = readPaymobConfig();
   return base && inquiryConfig(base, process.env);
 }
-export function canSubmit(
+function switchesEnabled(
   mode: string,
   method: string | null,
   kind: string,
@@ -27,6 +28,40 @@ export function canSubmit(
     env.PAYMOB_REFUNDS_ENABLED === "true" &&
     (method === "Card" ||
       (method === "OmanNet" && env.PAYMOB_OMANNET_REFUNDS_ENABLED === "true"))
+  );
+}
+export function returnAvailability(
+  mode: string,
+  method: string | null,
+  kind: string,
+  env: NodeJS.ProcessEnv = process.env,
+  organizationId?: string,
+) {
+  if (!switchesEnabled(mode, method, kind, env)) return "Disabled";
+  if (mode === "test") return "Enabled";
+  const policy = livePolicy(env);
+  const key =
+    kind === "VOID"
+      ? "card-void"
+      : method === "Card"
+        ? "card-refund"
+        : "omannet-refund";
+  if (
+    !policy.configured(key) ||
+    (organizationId !== undefined && !policy.allows(key, organizationId))
+  )
+    return "Disabled";
+  return policy.scope === "pilot" ? "Pilot only" : "Enabled";
+}
+export function canSubmit(
+  mode: string,
+  method: string | null,
+  kind: string,
+  env: NodeJS.ProcessEnv = process.env,
+  organizationId = "",
+) {
+  return (
+    returnAvailability(mode, method, kind, env, organizationId) !== "Disabled"
   );
 }
 const api = "https://oman.paymob.com/api/";
@@ -157,7 +192,7 @@ export async function submitReturn(
   amount: bigint,
 ) {
   if (
-    !canSubmit(c.mode, c.method, kind) ||
+    !canSubmit(c.mode, c.method, kind, process.env, c.payment.organizationId) ||
     config.mode !== c.mode ||
     amount <= 0n ||
     amount > c.amountBaisa ||

@@ -70,6 +70,11 @@ export async function POST(
       idempotencyKey: input.data.idempotencyKey,
       billing: { ...input.data.billing, email: session.user.email },
     });
+    if (result.kind === "paused")
+      return NextResponse.json(
+        { error: "Online payments unavailable." },
+        { status: 503 },
+      );
     if (result.kind === "forbidden")
       return NextResponse.json(
         { error: "Organization not found." },

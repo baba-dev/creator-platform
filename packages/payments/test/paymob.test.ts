@@ -183,6 +183,7 @@ describe("Paymob Oman", () => {
       config,
       {
         paymentId: "payment-1",
+        organizationId: "fixture",
         amountBaisa: 5000n,
         billing: {
           first_name: "Test",

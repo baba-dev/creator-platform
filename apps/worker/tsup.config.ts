@@ -7,6 +7,7 @@ export default defineConfig({
     index: "src/index.ts",
     "media-ops": "scripts/media-ops.ts",
     "generation-readiness": "scripts/generation-readiness.ts",
+    "paymob-acceptance": "scripts/paymob-acceptance.ts",
     "byteplus-smoke": "scripts/byteplus-smoke.ts",
   },
   bundle: true,

@@ -1,3 +1,4 @@
+import { checkoutOffer } from "./activation";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export const checkoutSeconds = 1800;
@@ -103,9 +104,17 @@ function positiveId(value: unknown): string | null {
 
 export async function createPaymobIntention(
   config: PaymobConfig,
-  input: { paymentId: string; amountBaisa: bigint; billing: PaymobBilling },
+  input: {
+    paymentId: string;
+    organizationId: string;
+    amountBaisa: bigint;
+    billing: PaymobBilling;
+  },
   fetcher: typeof fetch = fetch,
 ) {
+  const offer = checkoutOffer(config, input.organizationId);
+  if (!offer || (offer.pilot && input.amountBaisa !== 5000n))
+    throw new Error("Checkout paused.");
   if (input.amountBaisa <= 0n || input.amountBaisa > 1_000_000n) {
     throw new Error("Invalid checkout amount.");
   }
@@ -124,7 +133,7 @@ export async function createPaymobIntention(
     body: JSON.stringify({
       amount,
       currency: "OMR",
-      payment_methods: config.integrationIds,
+      payment_methods: offer.config.integrationIds,
       items: [{ name: "Creators credits", amount, quantity: 1 }],
       billing_data: input.billing,
       special_reference: input.paymentId,

@@ -1,3 +1,4 @@
+import { livePolicy } from "./activation";
 import { createHash, randomUUID } from "node:crypto";
 import { db, Prisma } from "@aiwa/db";
 import {
@@ -48,18 +49,28 @@ export function gatewayDiagnostics(env: NodeJS.ProcessEnv = process.env) {
   } catch {
     invalid = true;
   }
+  const policy = livePolicy(env);
+  const live = config?.mode === "live";
+  const allowed = config?.integrationIds.filter(
+    (id) =>
+      !live ||
+      policy.configured(String(id) === config?.omanNetId ? "omannet" : "card"),
+  );
   return {
     mode: config?.mode ?? null,
-    checkout: invalid
-      ? "Invalid configuration"
-      : !config
-        ? "Disabled"
-        : config.checkoutPaused
-          ? "Paused"
-          : "Enabled",
+    checkout:
+      invalid || (live && policy.scope === "invalid")
+        ? "Invalid configuration"
+        : !config
+          ? "Disabled"
+          : config.checkoutPaused || !allowed?.length
+            ? "Paused"
+            : live && policy.scope === "pilot"
+              ? "Pilot · OMR 5 only"
+              : "Enabled",
     methods:
-      config?.integrationIds
-        .map((id) => (String(id) === config.omanNetId ? "OmanNet" : "Card"))
+      allowed
+        ?.map((id) => (String(id) === config?.omanNetId ? "OmanNet" : "Card"))
         .join(" + ") || "—",
     inquiry:
       config && inquiryConfig(config, env)

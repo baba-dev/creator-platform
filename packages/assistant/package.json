@@ -23,11 +23,11 @@
     "@aiwa/learn": "workspace:*",
     "@aiwa/mail": "workspace:*",
     "@aiwa/providers": "workspace:*",
-    "bullmq": "6.3.5",
-    "ioredis": "^5.8.1",
+    "bullmq": "6.9.3",
+    "ioredis": "^6.2.0",
     "zod": "^4.6.6"
   },
   "devDependencies": {
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   }
 }

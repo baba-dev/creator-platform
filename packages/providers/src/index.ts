@@ -138,12 +138,14 @@ export class ProviderRequestError extends Error {
       readonly code?: string;
       readonly stage?: SubmissionStage;
       readonly rateLimited?: boolean;
+      readonly providerRequestId?: string;
     },
   ) {
     super(message, options);
     this.code = options?.code;
     this.stage = options?.stage;
     this.rateLimited = options?.rateLimited === true;
+    this.providerRequestId = options?.providerRequestId;
   }
 
   readonly code?: string;
@@ -153,6 +155,8 @@ export class ProviderRequestError extends Error {
    */
   readonly rateLimited: boolean;
   readonly stage?: SubmissionStage;
+  /** The provider's own reference for a request it answered, for support. */
+  readonly providerRequestId?: string;
 }
 
 export * from "./studio-tasks";

@@ -1119,6 +1119,112 @@ describe("BytePlus provider adapter", () => {
     },
   );
 
+  describe("Seed Audio responses", () => {
+    const submitSeedAudio = (response: Response) =>
+      createBytePlusProvider({
+        ...validConfig,
+        speechApiKey: "fixture",
+        fetch: vi.fn().mockResolvedValue(response) as typeof fetch,
+      }).submit({
+        idempotencyKey: "seed-audio-music",
+        modelId: "seed-audio-1.0",
+        mediaKind: "voice",
+        input: {
+          task: "seed-audio",
+          textPrompt: "Instrumental score, no voice at all.",
+          format: "mp3",
+          enableSubtitles: true,
+        },
+      });
+
+    it.each([
+      ["null subtitles", null],
+      ["null text and sentences", { text: null, sentences: null }],
+      [
+        "null words",
+        {
+          text: "",
+          sentences: [{ start_time: 0, end_time: 5, text: "", words: null }],
+        },
+      ],
+      [
+        "unknown timings",
+        {
+          text: "",
+          sentences: [{ start_time: -1, end_time: -1, text: "la", words: [] }],
+        },
+      ],
+      ["an unexpected type", "none"],
+    ])("keeps billed audio when it has %s", async (_label, subtitle) => {
+      const job = await submitSeedAudio(
+        Response.json({
+          code: 0,
+          audio: "YQ==",
+          duration: 60,
+          original_duration: 60,
+          subtitle,
+        }),
+      );
+      expect(job).toMatchObject({
+        status: "succeeded",
+        inlineOutputs: [{ mediaType: "audio/mpeg", dataBase64: "YQ==" }],
+        rawUsage: { generatedSeconds: 60 },
+      });
+      const usage = job.rawUsage as {
+        subtitle: { sentences: unknown[]; words: unknown[] } | null;
+      };
+      expect(usage.subtitle?.sentences ?? []).toEqual([]);
+      expect(usage.subtitle?.words ?? []).toEqual([]);
+    });
+
+    it("keeps usable cues and rounds fractional timings", async () => {
+      const job = await submitSeedAudio(
+        Response.json({
+          code: 0,
+          audio: "YQ==",
+          original_duration: 60,
+          subtitle: {
+            text: "Hello",
+            sentences: [
+              {
+                start_time: 10.4,
+                end_time: 900.6,
+                text: "Hello",
+                words: [
+                  { start_time: 10.4, end_time: 900.6, text: "Hello" },
+                  { start_time: null, end_time: 5, text: "broken" },
+                ],
+              },
+              null,
+            ],
+          },
+        }),
+      );
+      expect(job.rawUsage).toMatchObject({
+        subtitle: {
+          text: "Hello",
+          sentences: [{ startMs: 10, endMs: 901, text: "Hello" }],
+          words: [{ startMs: 10, endMs: 901, text: "Hello" }],
+        },
+      });
+    });
+
+    it("reports the provider request ID when a response cannot be used", async () => {
+      await expect(
+        submitSeedAudio(
+          Response.json(
+            { code: 0, audio: "YQ==" },
+            { headers: { "x-tt-logid": "2026-log-1" } },
+          ),
+        ),
+      ).rejects.toMatchObject({
+        retryable: true,
+        code: "INVALID_PROVIDER_RESPONSE",
+        providerRequestId: "2026-log-1",
+      });
+    });
+  });
+
   it("submits Seed Audio with bounded reference-audio URLs and returns billable duration", async () => {
     const audio = Buffer.from("seed-audio-output").toString("base64");
     const fetchMock = vi.fn().mockResolvedValue(

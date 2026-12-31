@@ -34,4 +34,24 @@ describe("Security headers middleware", () => {
     expect(pattern).toContain("_next/image");
     expect(pattern).toContain("favicon.ico");
   });
+
+  it("lets large uploads bypass the 10 MB middleware body limit", () => {
+    const pattern = new RegExp(`^${config.matcher[0]}$`);
+    for (const path of [
+      "/api/assets/upload",
+      "/api/assets/media-upload",
+      "/api/assets/references",
+      "/api/admin/learn/media",
+    ])
+      expect(pattern.test(path), path).toBe(false);
+    for (const path of [
+      "/",
+      "/learn",
+      "/app/workspace/video",
+      "/api/assets/abc123",
+      "/api/learn/media/abc123",
+      "/api/generations",
+    ])
+      expect(pattern.test(path), path).toBe(true);
+  });
 });

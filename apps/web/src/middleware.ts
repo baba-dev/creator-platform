@@ -26,6 +26,11 @@ export function middleware() {
   return response;
 }
 
+// Next.js buffers request bodies for middleware and silently truncates them at
+// 10 MB. Large upload routes are excluded so files stream to the handlers, which
+// authenticate and enforce their own limits. next.config.ts sets their headers.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|api/assets/upload|api/assets/media-upload|api/assets/references|api/admin/learn/media).*)",
+  ],
 };

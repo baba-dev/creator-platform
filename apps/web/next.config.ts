@@ -5,6 +5,14 @@ import type { NextConfig } from "next";
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 
+// Excluded from middleware so uploads above 10 MB are not truncated.
+const largeUploadRoutes = [
+  "/api/assets/upload",
+  "/api/assets/media-upload",
+  "/api/assets/references",
+  "/api/admin/learn/media",
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(directory, "../.."),
@@ -20,6 +28,19 @@ const nextConfig: NextConfig = {
   typedRoutes: true,
   async headers() {
     return [
+      ...largeUploadRoutes.map((source) => ({
+        source,
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'none'; frame-ancestors 'none'",
+          },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      })),
       {
         source: "/sw.js",
         headers: [

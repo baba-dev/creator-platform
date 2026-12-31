@@ -109,12 +109,16 @@ export function publishIssues(c: LearnContent) {
 }
 export function articleHtml(html: string) {
   let index = 0;
-  const headings: { id: string; text: string }[] = [];
+  const headings: { id: string; text: string; level: 2 | 3 }[] = [];
   const safe = cleanHtml(html).replace(
     /<(h[23])>([\s\S]*?)<\/\1>/g,
     (_match, tag: string, inner: string) => {
       const id = `section-${++index}`;
-      headings.push({ id, text: plainText(inner) });
+      headings.push({
+        id,
+        text: plainText(inner),
+        level: tag === "h2" ? 2 : 3,
+      });
       return `<${tag} id="${id}">${inner}</${tag}>`;
     },
   );

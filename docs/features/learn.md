@@ -37,6 +37,10 @@ Revision history can restore the last 30 saved revisions into the editor;
 restoration does not publish automatically. Duplicate creates a new draft with a
 unique slug and translation key. Unpublish removes the public snapshot.
 
+**Page layout** under Organize chooses between Standard (contents list beside a
+narrow column) and Wide (full-width video and images, centred text, contents
+list on top). Use Wide for video-led guides. Existing articles stay on Standard.
+
 ## Media and privacy
 
 Editorial uploads use the existing Asset identity and quota/reservation

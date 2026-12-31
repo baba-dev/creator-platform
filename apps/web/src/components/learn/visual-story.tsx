@@ -1,6 +1,108 @@
 import { Eyebrow } from "@/components/ui/creative";
 
 export function LearnVisualStory({ story }: { story: string }) {
+  if (story === "movie-trailer-production") {
+    const steps = [
+      ["01", "Image", "Lock the look"],
+      ["02", "Video", "Shoot each act"],
+      ["03", "Speech", "Voice the story"],
+      ["04", "Audio", "Build the score"],
+      ["05", "Edit", "Cut to a minute"],
+    ] as const;
+    const icons = [
+      "M-15 -12h30v24h-30z M-15 7l9-9 7 7 5-5 9 9",
+      "M-16 -11h22v22h-22z M6 -3l10-6v18l-10-6",
+      "M-5 -15h10v18h-10z M-11 -2v2a11 11 0 0 0 22 0v-2 M0 11v6",
+      "M-14 -4v8 M-7 -11v22 M0 -16v32 M7 -9v18 M14 -4v8",
+      "M-15 -10h30v20h-30z M-5 -10v20 M6 -10v20 M0 -16v32",
+    ];
+    return (
+      <section
+        aria-labelledby="movie-trailer-production-title"
+        className="learn-visual-story mx-auto my-12 max-w-5xl overflow-hidden rounded-[28px] border border-border bg-card p-6 shadow-sm sm:p-9"
+      >
+        <div className="grid gap-8 lg:grid-cols-[0.75fr_1.25fr] lg:items-center">
+          <div>
+            <Eyebrow>One idea, five studios</Eyebrow>
+            <h2
+              id="movie-trailer-production-title"
+              className="font-display mt-4 text-balance text-3xl font-semibold tracking-tight sm:text-4xl"
+            >
+              From a still image to a finished trailer.
+            </h2>
+            <p className="mt-4 leading-7 text-muted-foreground">
+              The images come first, because every clip borrows its car, cast
+              and mood from them. Voice, music and the edit turn separate takes
+              into one story.
+            </p>
+            <p className="font-hand mt-5 text-2xl text-primary">
+              Plan the shots, then press go.
+            </p>
+          </div>
+          <div className="rounded-3xl bg-muted/60 p-4 sm:p-6">
+            <svg
+              viewBox="0 0 760 150"
+              role="img"
+              aria-label="A five-stage trailer workflow: create images, generate video clips, record narration, compose a soundtrack, and edit the final cut"
+              className="h-auto w-full overflow-visible text-primary"
+            >
+              <path
+                className="learn-workflow-path"
+                d="M76 75H684"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+              />
+              {icons.map((drawing, index) => (
+                <g
+                  key={drawing}
+                  transform={`translate(${76 + index * 152} 75)`}
+                >
+                  <g
+                    className="learn-workflow-node"
+                    style={{ animationDelay: `${index * 130}ms` }}
+                  >
+                    <circle
+                      r="42"
+                      fill="var(--card)"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                    />
+                    <path
+                      d={drawing}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                </g>
+              ))}
+            </svg>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
+              {steps.map(([number, label, note]) => (
+                <div
+                  key={number}
+                  className="rounded-2xl bg-card p-3 last:col-span-2 sm:last:col-span-1"
+                >
+                  <p className="font-mono text-[10px] font-bold tracking-widest text-primary">
+                    {number}
+                  </p>
+                  <p className="mt-1 text-sm font-semibold">{label}</p>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                    {note}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (story === "image-campaign-production") {
     const steps = [
       ["01", "Select", "Protect the master"],

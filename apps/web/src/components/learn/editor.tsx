@@ -720,6 +720,19 @@ export function LearnEditor({
                 ))}
               </select>
             </label>
+            <label className="block text-sm">
+              Page layout
+              <select
+                className="form-control mt-2"
+                value={content.layout}
+                onChange={(e) =>
+                  update({ layout: e.target.value as LearnContent["layout"] })
+                }
+              >
+                <option value="standard">Standard, contents at the side</option>
+                <option value="wide">Wide, full-width media</option>
+              </select>
+            </label>
             {field("author", "Author")}
             {field("authorBio", "Author biography", true)}
             <label className="block text-sm">

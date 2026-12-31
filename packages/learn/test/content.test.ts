@@ -39,8 +39,8 @@ describe("Learn publishing boundaries", () => {
       "<h2>Start <em>here</em></h2><h2>Start here</h2>",
     );
     expect(result.headings).toEqual([
-      { id: "section-1", text: "Start here" },
-      { id: "section-2", text: "Start here" },
+      { id: "section-1", text: "Start here", level: 2 },
+      { id: "section-2", text: "Start here", level: 2 },
     ]);
     const c = emptyContent("test");
     c.coverId = "abc";
@@ -73,7 +73,7 @@ describe("Learn publishing boundaries", () => {
       cleanHtml(`<img src="${thirdParty}" alt="Unreviewed">`),
     ).not.toContain(thirdParty);
   });
-  it("accepts only the three reviewed Learn motion stories", () => {
+  it("accepts only the reviewed Learn motion stories", () => {
     const c = emptyContent("editorial-test");
     expect(
       contentSchema.safeParse({ ...c, visualStory: "image-prompt-workflow" })
@@ -90,7 +90,24 @@ describe("Learn publishing boundaries", () => {
       }).success,
     ).toBe(true);
     expect(
+      contentSchema.safeParse({
+        ...c,
+        visualStory: "movie-trailer-production",
+      }).success,
+    ).toBe(true);
+    expect(
       contentSchema.safeParse({ ...c, visualStory: "<script>" }).success,
+    ).toBe(false);
+  });
+  it("keeps existing articles on the standard layout and accepts wide", () => {
+    const { layout, ...older } = emptyContent("editorial-test");
+    expect(layout).toBe("standard");
+    expect(contentSchema.parse(older).layout).toBe("standard");
+    expect(contentSchema.parse({ ...older, layout: "wide" }).layout).toBe(
+      "wide",
+    );
+    expect(
+      contentSchema.safeParse({ ...older, layout: "full-bleed" }).success,
     ).toBe(false);
   });
   it("allows drafts but requires meaningful publication fields", () => {

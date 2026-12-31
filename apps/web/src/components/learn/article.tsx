@@ -24,6 +24,7 @@ export function LearnArticle({
   preview?: boolean;
 }) {
   const { html, headings } = articleHtml(c.html);
+  const wide = c.layout === "wide";
   return (
     <article
       lang={c.locale}
@@ -102,68 +103,100 @@ export function LearnArticle({
         />
       )}
       <LearnVisualStory story={c.visualStory} />
-      <div className="mt-12 grid gap-12 lg:grid-cols-[200px_minmax(0,740px)] lg:justify-center">
-        <aside>
-          <details
-            open
-            className="rounded-2xl border border-border p-5 lg:sticky lg:top-8"
-          >
-            <summary className="cursor-pointer text-sm font-semibold">
-              On this page
-            </summary>
-            <nav aria-label="Table of contents" className="mt-4 space-y-3">
-              {headings.map((h) => (
-                <a
-                  key={h.id}
-                  href={`#${h.id}`}
-                  className="block text-sm leading-6 text-muted-foreground hover:text-primary"
-                >
-                  {h.text}
-                </a>
+      {wide && (
+        <nav
+          aria-label="Table of contents"
+          className="mx-auto mt-12 max-w-5xl border-y border-border py-6"
+        >
+          <p className="text-sm font-semibold">On this page</p>
+          <ol className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+            {headings
+              .filter((h) => h.level === 2)
+              .map((h) => (
+                <li key={h.id}>
+                  <a
+                    href={`#${h.id}`}
+                    className="block text-sm leading-6 text-muted-foreground hover:text-primary"
+                  >
+                    {h.text}
+                  </a>
+                </li>
               ))}
-            </nav>
-          </details>
-        </aside>
+          </ol>
+        </nav>
+      )}
+      <div
+        className={
+          wide
+            ? "mt-12"
+            : "mt-12 grid gap-12 lg:grid-cols-[200px_minmax(0,740px)] lg:justify-center"
+        }
+      >
+        {!wide && (
+          <aside>
+            <details
+              open
+              className="rounded-2xl border border-border p-5 lg:sticky lg:top-8"
+            >
+              <summary className="cursor-pointer text-sm font-semibold">
+                On this page
+              </summary>
+              <nav aria-label="Table of contents" className="mt-4 space-y-3">
+                {headings.map((h) => (
+                  <a
+                    key={h.id}
+                    href={`#${h.id}`}
+                    className="block text-sm leading-6 text-muted-foreground hover:text-primary"
+                  >
+                    {h.text}
+                  </a>
+                ))}
+              </nav>
+            </details>
+          </aside>
+        )}
         <div className="min-w-0">
           <div
-            className="learn-prose"
+            className={wide ? "learn-prose learn-prose-wide" : "learn-prose"}
             dangerouslySetInnerHTML={{ __html: html }}
           />
-          <ArticleActions prompt={c.prompt} />
-          {c.tool && !preview && (
-            <div className="my-12 rounded-3xl border border-primary/20 bg-primary/5 p-7">
-              <Eyebrow>From reading to creating</Eyebrow>
-              <h2 className="font-display mt-3 text-3xl font-semibold">
-                Your next idea starts here.
-              </h2>
-              <p className="mt-3 text-muted-foreground">
-                Open the workspace, explore your options, and create when you’re
-                ready.
-              </p>
-              <Link
-                href={`/learn/start/${id}` as Route}
-                className="mt-6 inline-flex rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground"
-              >
-                {c.ctaLabel} ↗
-              </Link>
-            </div>
-          )}
-          <div className="mt-12 border-t border-border pt-7">
-            <p className="font-semibold">Written by {c.author}</p>
-            {c.authorBio && (
-              <p className="mt-2 text-sm leading-7 text-muted-foreground">
-                {c.authorBio}
-              </p>
-            )}
-            <div className="mt-4 flex flex-wrap gap-2">
-              {c.tags.map((t) => (
-                <span
-                  key={t}
-                  className="rounded-full bg-muted px-3 py-1 text-xs"
+          <div className={wide ? "mx-auto max-w-[46rem]" : undefined}>
+            <ArticleActions prompt={c.prompt} />
+            {c.tool && !preview && (
+              <div className="my-12 rounded-3xl border border-primary/20 bg-primary/5 p-7">
+                <Eyebrow>From reading to creating</Eyebrow>
+                <h2 className="font-display mt-3 text-3xl font-semibold">
+                  Your next idea starts here.
+                </h2>
+                <p className="mt-3 text-muted-foreground">
+                  Open the workspace, explore your options, and create when
+                  you’re ready.
+                </p>
+                <Link
+                  href={`/learn/start/${id}` as Route}
+                  className="mt-6 inline-flex rounded-xl bg-primary px-6 py-3 font-semibold text-primary-foreground"
                 >
-                  {t}
-                </span>
-              ))}
+                  {c.ctaLabel} ↗
+                </Link>
+              </div>
+            )}
+            <div className="mt-12 border-t border-border pt-7">
+              <p className="font-semibold">Written by {c.author}</p>
+              {c.authorBio && (
+                <p className="mt-2 text-sm leading-7 text-muted-foreground">
+                  {c.authorBio}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {c.tags.map((t) => (
+                  <span
+                    key={t}
+                    className="rounded-full bg-muted px-3 py-1 text-xs"
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         </div>

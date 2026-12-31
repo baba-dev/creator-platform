@@ -73,7 +73,16 @@ export default async function Page({
     c.slug === "one-ai-image-complete-campaign"
       ? "/learn/one-ai-image-complete-campaign/social-preview"
       : coverUrl(c);
-  const { posts } = await listPosts({ topic: c.topic, locale: c.locale });
+  const { posts: sameTopic } = await listPosts({
+    topic: c.topic,
+    locale: c.locale,
+  });
+  const related = sameTopic.filter((x) => x.id !== p.id);
+  if (related.length < 3) {
+    const { posts: recent } = await listPosts({ locale: c.locale });
+    const seen = new Set([p.id, ...related.map((x) => x.id)]);
+    related.push(...recent.filter((x) => !seen.has(x.id)));
+  }
   const data = {
     "@context": "https://schema.org",
     "@graph": [
@@ -128,13 +137,13 @@ export default async function Page({
         publishedAt={p.publishedAt}
         modifiedAt={p.modifiedAt}
       />
-      <section className="mx-auto max-w-5xl px-5 py-8">
-        <h2 className="font-display text-3xl font-semibold">Keep exploring</h2>
-        <div className="mt-6 grid gap-4 md:grid-cols-3">
-          {posts
-            .filter((x) => x.id !== p.id)
-            .slice(0, 3)
-            .map((x) => (
+      {related.length > 0 && (
+        <section className="mx-auto max-w-5xl px-5 py-8">
+          <h2 className="font-display text-3xl font-semibold">
+            Keep exploring
+          </h2>
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
+            {related.slice(0, 3).map((x) => (
               <Link
                 href={`/learn/${x.slug}` as Route}
                 key={x.id}
@@ -149,8 +158,9 @@ export default async function Page({
                 </p>
               </Link>
             ))}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
     </main>
   );
 }

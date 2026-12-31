@@ -532,6 +532,41 @@ describe("dual-use reasoning commercialization", () => {
     ).toEqual(new Set(["groq-120b", "gemini-38"]));
   });
 
+  it("offers Brand Voice on token-priced Gemini models only", () => {
+    const flash = row({
+      id: "gemini-38",
+      provider: "GEMINI",
+      providerModelId: "gemini-3.8-flash",
+      displayName: "Gemini 3.8 Flash",
+      capabilities: { creativeDirector: true },
+    });
+    const lite = row({
+      id: "gemini-35-lite",
+      provider: "GEMINI",
+      providerModelId: "gemini-3.5-flash-lite",
+      displayName: "Gemini 3.5 Flash-Lite",
+      capabilities: { chat: true },
+    });
+    const env = { GEMINI_API_KEY: "gemini" };
+    const ids = (rows: StudioModelRow[]) =>
+      selectDiscoverableStudioModels(rows, "brand-strategy", env).models.map(
+        (model) => model.id,
+      );
+
+    expect(ids([flash, lite])).toEqual(["gemini-35-lite", "gemini-38"]);
+    const flatPriced = {
+      ...flash,
+      priceVersions: [
+        {
+          ...flash.priceVersions[0]!,
+          pricingDimension: "REQUEST" as const,
+          usageRates: null,
+        },
+      ],
+    };
+    expect(ids([flatPriced, lite])).toEqual(["gemini-35-lite"]);
+  });
+
   it("hides externally-priced text models when the estimator belongs to the wrong provider class", () => {
     const bad = row({
       id: "groq-bad-price",

@@ -53,3 +53,26 @@ export function selectQuickCreateModel<T extends QuickCreateModelLike>(
 
   return compatibleModels[0];
 }
+
+export const STUDIO_DEFAULT_VIDEO_PROVIDER_MODEL_ID =
+  "dreamina-seedance-2-5-260628";
+
+/**
+ * Model a full Studio page starts on. Catalog order is alphabetical, so Video
+ * would otherwise open on a talking-avatar model that needs a portrait and an
+ * audio track. Customers can still choose any listed model.
+ */
+export function selectStudioDefaultModel<T extends QuickCreateModelLike>(
+  models: readonly T[],
+  mediaKind: QuickCreateMediaKind,
+): T | undefined {
+  if (mediaKind !== "VIDEO") return models[0];
+  return (
+    models.find(
+      (model) =>
+        model.providerModelId === STUDIO_DEFAULT_VIDEO_PROVIDER_MODEL_ID,
+    ) ??
+    models.find((model) => isQuickCreateCompatible(model, mediaKind)) ??
+    models[0]
+  );
+}

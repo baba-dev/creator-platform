@@ -33,7 +33,10 @@ import type { StudioModelOption } from "@/components/studio/studio-model-select"
 import { usePromptEnhancementModel } from "@/lib/use-prompt-enhancement-model";
 import { announceGenerationStarted } from "@/lib/generation-activity";
 import { SPEECH_MODEL_ID } from "@aiwa/providers";
-import { selectQuickCreateModel } from "@/lib/quick-create-model";
+import {
+  selectQuickCreateModel,
+  selectStudioDefaultModel,
+} from "@/lib/quick-create-model";
 import {
   capabilityValues,
   referenceCapabilityLabel,
@@ -297,7 +300,7 @@ export function GenerationStudio({
     modelsForMode.find((m) => m.id === modelId) ??
     (variant === "quick"
       ? selectQuickCreateModel(modelsForMode, activeMode)
-      : modelsForMode[0]);
+      : selectStudioDefaultModel(modelsForMode, activeMode));
   const isTalkingAvatarModel =
     activeMode === "VIDEO" && model?.capabilities?.talkingAvatar === true;
   const validAvatarFrames = useMemo(
@@ -580,7 +583,7 @@ export function GenerationStudio({
       const nextModel =
         variant === "quick"
           ? selectQuickCreateModel(nextModels, mode)
-          : nextModels[0];
+          : selectStudioDefaultModel(nextModels, mode);
       if (nextModel) {
         setModelId(nextModel.id);
       }

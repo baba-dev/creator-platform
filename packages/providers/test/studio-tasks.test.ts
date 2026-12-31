@@ -96,6 +96,18 @@ describe("dynamic text Studio task assignments", () => {
     expect(supportsStudioTask(dola, "story-planning")).toBe(true);
   });
 
+  it("offers Brand Voice on Gemini when the BytePlus default is unavailable", () => {
+    expect(
+      supportsStudioTask(model("gemini-3.8-flash"), "brand-strategy"),
+    ).toBe(true);
+    expect(
+      supportsStudioTask(model("gemini-3.5-flash-lite"), "brand-strategy"),
+    ).toBe(true);
+    expect(
+      supportsStudioTask(model("openai/gpt-oss-20b"), "brand-strategy"),
+    ).toBe(false);
+  });
+
   it("routes only the verified dual-use creative tasks through TEXT", () => {
     for (const id of ["openai/gpt-oss-120b", "gemini-3.8-flash"]) {
       const reasoning = model(id);

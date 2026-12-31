@@ -100,6 +100,9 @@ const VERIFIED_TASK_OVERRIDES: Readonly<Record<string, readonly StudioTask[]>> =
     ],
     "byteplus:seed-2-0-pro-260328": ["creative-director", "brand-strategy"],
     "byteplus:seed-tts-2.0": ["speech-synthesis"],
+    // Brand Voice needs JSON output, which the Gemini adapter supports.
+    "gemini:gemini-3.8-flash": ["brand-strategy"],
+    "gemini:gemini-3.5-flash-lite": ["brand-strategy"],
   };
 
 function normalizeProvider(value: string): string {

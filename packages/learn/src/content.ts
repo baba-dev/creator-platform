@@ -46,7 +46,10 @@ export const learnVisualStories = [
   "image-prompt-workflow",
   "image-art-direction",
   "image-campaign-production",
+  "movie-trailer-production",
 ] as const;
+/** "wide" gives video-led guides full-width media and a compact contents list. */
+export const learnLayouts = ["standard", "wide"] as const;
 export const slugSchema = z
   .string()
   .min(2)
@@ -93,6 +96,7 @@ export const contentSchema = z.object({
   prompt: z.string().max(4000),
   featured: z.boolean(),
   visualStory: z.enum(learnVisualStories).default(""),
+  layout: z.enum(learnLayouts).default("standard"),
 });
 export type LearnContent = z.infer<typeof contentSchema>;
 export function emptyContent(key: string): LearnContent {
@@ -123,6 +127,7 @@ export function emptyContent(key: string): LearnContent {
     prompt: "",
     featured: false,
     visualStory: "",
+    layout: "standard",
   };
 }
 export function mediaUrl(id: string) {
